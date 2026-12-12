@@ -456,4 +456,13 @@ test('Modul pasien SSRME & KYC: mock DB + filter status KYC tervalidasi/belum', 
   assert.equal(rProdOpen.status, 200);
   assert.equal(kycStatusStore.getStatus('', 'P01521788033').source, 'ssrme_consent');
   assert.equal(kycStatusStore.getStatus('', 'P01521788033').env, 'production');
+
+  // Unmark by NIK + IHS clears entry originally recorded by IHS key
+  const rUnmark = await realFetch(`${uiBase}/kyc-status`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ nik: '3529011310000001', ihs_number: 'P01521788033', validated: false }),
+  });
+  assert.equal(rUnmark.status, 200);
+  assert.equal(kycStatusStore.getStatus('3529011310000001', 'P01521788033'), null);
 });

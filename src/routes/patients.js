@@ -84,7 +84,7 @@ router.post('/kyc-status', (req, res) => {
     return res.json({ success: true, data: { validated: true, entry } });
   }
 
-  kycStatusStore.unmarkValidated(nik);
+  kycStatusStore.unmarkValidated(nik, str(b.ihs_number, 30));
   db.invalidateStats();
   return res.json({ success: true, data: { validated: false, nik } });
 });

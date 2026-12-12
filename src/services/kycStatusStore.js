@@ -76,6 +76,10 @@ function markValidated({ nik = '', no_rm = '', name = '', ihs_number = '', agent
   if (!/^\d{16}$/.test(cleanNik) && !/^P[0-9A-Za-z]+$/.test(cleanIhs)) return null;
 
   const key = /^\d{16}$/.test(cleanNik) ? cleanNik : cleanIhs;
+  // Jika sebelumnya tersimpan dengan key IHS saja, bersihkan agar tidak ganda
+  if (key === cleanNik && cleanIhs && load().has(cleanIhs)) {
+    store.delete(cleanIhs);
+  }
   const entry = {
     nik: cleanNik,
     no_rm: String(no_rm || '').trim(),
@@ -92,11 +96,22 @@ function markValidated({ nik = '', no_rm = '', name = '', ihs_number = '', agent
   return entry;
 }
 
-function unmarkValidated(nik) {
+function unmarkValidated(nik, ihsId = '') {
   const cleanNik = String(nik || '').trim();
-  const existing = load().get(cleanNik);
-  const existed = store.delete(cleanNik);
-  if (existing && existing.ihs_number && ihsIndex) ihsIndex.delete(existing.ihs_number);
+  const cleanIhs = String(ihsId || '').trim();
+  load();
+  let existed = false;
+
+  const existing = cleanNik ? store.get(cleanNik) : null;
+  const targetIhs = cleanIhs || (existing && existing.ihs_number) || '';
+
+  if (cleanNik && store.delete(cleanNik)) existed = true;
+  if (targetIhs && store.delete(targetIhs)) existed = true;
+  if (targetIhs && ihsIndex) {
+    const byIhs = ihsIndex.get(targetIhs);
+    if (byIhs && byIhs.nik) store.delete(byIhs.nik);
+    ihsIndex.delete(targetIhs);
+  }
   if (existed) persist();
   return existed;
 }
