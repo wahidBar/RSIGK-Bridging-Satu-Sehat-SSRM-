@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 360" fill="none" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+  <defs>
+    <linearGradient id="bgGradC" x1="0" y1="0" x2="920" y2="360" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F0FDFA"/>
+      <stop offset="100%" stop-color="#EFF6FF"/>
+    </linearGradient>
+    <linearGradient id="tealBtnC" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#00A896"/>
+      <stop offset="100%" stop-color="#047857"/>
+    </linearGradient>
+    <filter id="cardShadowC" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="4" stdDeviation="6" flood-color="#0F766E" flood-opacity="0.1"/>
+    </filter>
+  </defs>
+
+  <rect width="920" height="360" rx="16" fill="url(#bgGradC)"/>
+
+  <!-- Header Banner -->
+  <rect x="20" y="16" width="880" height="44" rx="10" fill="#FFFFFF" stroke="#CCEBE5"/>
+  <circle cx="44" cy="38" r="11" fill="#00A896"/>
+  <path d="M40 38.5l2.8 2.8 5.2-5.6" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="64" y="43" fill="#0F2D4A" font-size="14.5" font-weight="800">Panduan Consent (Persetujuan Akses RME) Langsung via SATUSEHAT Mobile / Scan QR</text>
+
+  <!-- STEP 1: Petugas Klik Buka SSRME -> Muncul QR Consent -->
+  <g transform="translate(22, 76)" filter="url(#cardShadowC)">
+    <rect width="196" height="264" rx="18" fill="#FFFFFF" stroke="#B6DCD4" stroke-width="1.5"/>
+    <rect x="12" y="12" width="172" height="218" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <rect x="12" y="12" width="172" height="34" rx="10" fill="#0F2D4A"/>
+    <text x="24" y="33" fill="#FFFFFF" font-size="10.5" font-weight="800">Layar Petugas SIMRS</text>
+    <rect x="24" y="56" width="148" height="28" rx="7" fill="url(#tealBtnC)"/>
+    <text x="98" y="74" text-anchor="middle" fill="#FFFFFF" font-size="9.5" font-weight="700">Buka SSRME Pasien</text>
+    <text x="98" y="99" text-anchor="middle" fill="#B45309" font-size="8.5" font-weight="700">Jika Consent Belum Ada:</text>
+    <!-- Mini QR graphic -->
+    <rect x="52" y="108" width="92" height="92" rx="10" fill="#FFFFFF" stroke="#00A896" stroke-width="2"/>
+    <rect x="64" y="120" width="22" height="22" rx="3" stroke="#0F2D4A" stroke-width="3"/>
+    <rect x="71" y="127" width="8" height="8" fill="#0F2D4A"/>
+    <rect x="110" y="120" width="22" height="22" rx="3" stroke="#0F2D4A" stroke-width="3"/>
+    <rect x="117" y="127" width="8" height="8" fill="#0F2D4A"/>
+    <rect x="64" y="166" width="22" height="22" rx="3" stroke="#0F2D4A" stroke-width="3"/>
+    <rect x="71" y="173" width="8" height="8" fill="#0F2D4A"/>
+    <rect x="95" y="148" width="12" height="12" fill="#00A896"/>
+    <rect x="114" y="166" width="18" height="18" fill="#0F2D4A"/>
+    <text x="98" y="218" text-anchor="middle" fill="#33524D" font-size="8.5" font-weight="600">Tampil QR di Layar Petugas</text>
+    <!-- Caption -->
+    <circle cx="26" cy="247" r="10" fill="#00A896"/>
+    <text x="26" y="251" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="800">1</text>
+    <text x="42" y="251" fill="#0F2D4A" font-size="10.5" font-weight="700">Petugas Klik Buka SSRME</text>
+  </g>
+
+  <!-- Arrow 1->2 -->
+  <path d="M224 195h18m0 0-5-5m5 5-5 5" stroke="#00A896" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- STEP 2: Pasien Scan QR / Buka Notif di SATUSEHAT Mobile -->
+  <g transform="translate(248, 76)" filter="url(#cardShadowC)">
+    <rect width="196" height="264" rx="18" fill="#FFFFFF" stroke="#B6DCD4" stroke-width="1.5"/>
+    <rect x="12" y="12" width="172" height="218" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <rect x="12" y="12" width="172" height="34" rx="10" fill="#00A896"/>
+    <text x="24" y="33" fill="#FFFFFF" font-size="10.5" font-weight="800">SATUSEHAT Mobile</text>
+    <!-- Phone scan / notif -->
+    <rect x="24" y="56" width="148" height="68" rx="9" fill="#ECFDF5" stroke="#A7F3D0" stroke-width="1.5"/>
+    <circle cx="44" cy="80" r="10" fill="#00A896"/>
+    <path d="M40 77h8v6h-8z" fill="#fff"/>
+    <text x="60" y="77" fill="#047857" font-size="9" font-weight="800">Permintaan Akses RME</text>
+    <text x="60" y="91" fill="#33524D" font-size="8.2">RSI Garam Kalianget</text>
+    <text x="60" y="104" fill="#5F7A75" font-size="7.8">Ketuk notifikasi / Scan QR</text>
+
+    <rect x="24" y="134" width="148" height="84" rx="9" fill="#FFFFFF" stroke="#E2E8F0"/>
+    <text x="98" y="156" text-anchor="middle" fill="#0F2D4A" font-size="9" font-weight="700">Tanpa Perlu Kirim URL!</text>
+    <text x="98" y="172" text-anchor="middle" fill="#5F7A75" font-size="8.2">Pasien cukup scan QR di</text>
+    <text x="98" y="185" text-anchor="middle" fill="#5F7A75" font-size="8.2">layar petugas atau buka</text>
+    <text x="98" y="198" text-anchor="middle" fill="#00A896" font-size="8.5" font-weight="700">Notifikasi / Menu RME</text>
+    <!-- Caption -->
+    <circle cx="26" cy="247" r="10" fill="#00A896"/>
+    <text x="26" y="251" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="800">2</text>
+    <text x="42" y="251" fill="#0F2D4A" font-size="10.5" font-weight="700">Pasien Scan QR / Notif</text>
+  </g>
+
+  <!-- Arrow 2->3 -->
+  <path d="M450 195h18m0 0-5-5m5 5-5 5" stroke="#00A896" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- STEP 3: Pasien Klik Setuju & Masukkan PIN -->
+  <g transform="translate(474, 76)" filter="url(#cardShadowC)">
+    <rect width="196" height="264" rx="18" fill="#FFFFFF" stroke="#B6DCD4" stroke-width="1.5"/>
+    <rect x="12" y="12" width="172" height="218" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <rect x="12" y="12" width="172" height="34" rx="10" fill="#00A896"/>
+    <text x="24" y="33" fill="#FFFFFF" font-size="10.5" font-weight="800">Persetujuan Pasien</text>
+    <rect x="24" y="56" width="148" height="62" rx="8" fill="#FFFFFF" stroke="#CCEBE5"/>
+    <text x="34" y="74" fill="#0F2D4A" font-size="9" font-weight="700">RSI Garam Kalianget</text>
+    <text x="34" y="88" fill="#5F7A75" font-size="8">Meminta izin melihat</text>
+    <text x="34" y="100" fill="#5F7A75" font-size="8">Resume Medis (SSRME)</text>
+    <!-- PIN Dots -->
+    <text x="98" y="138" text-anchor="middle" fill="#33524D" font-size="8.5" font-weight="700">Konfirmasi PIN 6 Digit</text>
+    <g fill="#00A896">
+      <circle cx="53" cy="154" r="5"/>
+      <circle cx="71" cy="154" r="5"/>
+      <circle cx="89" cy="154" r="5"/>
+      <circle cx="107" cy="154" r="5"/>
+      <circle cx="125" cy="154" r="5"/>
+      <circle cx="143" cy="154" r="5"/>
+    </g>
+    <!-- Agree button -->
+    <rect x="24" y="176" width="148" height="36" rx="9" fill="url(#tealBtnC)" stroke="#F59E0B" stroke-width="2"/>
+    <text x="98" y="198" text-anchor="middle" fill="#FFFFFF" font-size="10" font-weight="800">Setuju &amp; Izinkan</text>
+    <!-- Caption -->
+    <circle cx="26" cy="247" r="10" fill="#00A896"/>
+    <text x="26" y="251" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="800">3</text>
+    <text x="42" y="251" fill="#0F2D4A" font-size="10.5" font-weight="700">Setuju &amp; Input PIN</text>
+  </g>
+
+  <!-- Arrow 3->4 -->
+  <path d="M676 195h18m0 0-5-5m5 5-5 5" stroke="#00A896" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- STEP 4: SSRME Terbuka -->
+  <g transform="translate(700, 76)" filter="url(#cardShadowC)">
+    <rect width="198" height="264" rx="18" fill="#FFFFFF" stroke="#00A896" stroke-width="2"/>
+    <rect x="12" y="12" width="174" height="218" rx="12" fill="#ECFDF5" stroke="#A7F3D0"/>
+    <circle cx="99" cy="74" r="26" fill="#00A896"/>
+    <path d="M87 74l8 8 16-17" stroke="#FFFFFF" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="99" y="122" text-anchor="middle" fill="#047857" font-size="11.5" font-weight="800">Consent Aktif!</text>
+    <text x="99" y="140" text-anchor="middle" fill="#33524D" font-size="8.5">Petugas klik ulang tombol</text>
+    <rect x="34" y="152" width="130" height="32" rx="8" fill="url(#tealBtnC)"/>
+    <text x="99" y="172" text-anchor="middle" fill="#FFFFFF" font-size="9.5" font-weight="800">Buka SSRME Lagi</text>
+    <text x="99" y="204" text-anchor="middle" fill="#047857" font-size="8.5" font-weight="700">Resume Medis Nasional</text>
+    <text x="99" y="216" text-anchor="middle" fill="#047857" font-size="8.5" font-weight="700">langsung terbuka</text>
+    <!-- Caption -->
+    <circle cx="26" cy="247" r="10" fill="#047857"/>
+    <text x="26" y="251" text-anchor="middle" fill="#fff" font-size="10.5" font-weight="800">4</text>
+    <text x="42" y="251" fill="#047857" font-size="10.2" font-weight="800">Rekam Medis Terbuka</text>
+  </g>
+</svg>
+

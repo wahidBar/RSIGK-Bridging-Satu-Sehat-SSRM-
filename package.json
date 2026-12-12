@@ -1,0 +1,22 @@
+{
+  "name": "ssrme-express",
+  "version": "1.0.0",
+  "description": "Integrasi SATUSEHAT Rekam Medis Elektronik (SSRME) - CHLink & SHLink - Node.js Express",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=18.17"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test \"test/**/*.test.js\""
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "helmet": "^8.0.0",
+    "mysql2": "^3.26.1",
+    "qrcode": "^1.5.4"
+  }
+}

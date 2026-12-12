@@ -1,0 +1,1069 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>RSI Bridging SATUSEHAT &mdash; RSI Garam Kalianget</title>
+    <link rel="icon" type="image/svg+xml" href="logo-bridging.svg" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- ===== Top Header ===== -->
+      <header class="topbar">
+        <div class="topbar-inner">
+          <div class="brand">
+            <img
+              src="logo-bridging.svg"
+              alt="Logo RSI Bridging SATUSEHAT"
+              class="brand-logo"
+            />
+            <div class="brand-text">
+              <div class="brand-title-line">
+                <span class="brand-navy">RSI BRIDGING</span>
+                <span class="brand-teal">SATUSEHAT</span>
+              </div>
+              <p class="brand-sub">RSI GARAM KALIANGET &bull; YARISGA</p>
+              <span class="pill-bridging">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <circle cx="12.5" cy="3.5" r="2" fill="currentColor" />
+                  <circle cx="3.5" cy="8" r="2" fill="currentColor" />
+                  <circle cx="12.5" cy="12.5" r="2" fill="currentColor" />
+                  <path
+                    d="M5.3 7.1L10.7 4.4M5.3 8.9L10.7 11.6"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                  />
+                </svg>
+                BRIDGING SYSTEM
+              </span>
+            </div>
+          </div>
+
+          <div class="topbar-controls">
+            <div class="status-pills">
+              <span id="ssStatusPill" class="status-pill neutral">
+                <span class="dot"></span> SATUSEHAT: Memeriksa...
+              </span>
+              <span id="dbStatusPill" class="status-pill neutral">
+                <span class="dot"></span> DB: Memeriksa...
+              </span>
+            </div>
+
+            <div class="env-control">
+              <label for="env" class="sr-only">Environment</label>
+              <select id="env" aria-label="Environment SATUSEHAT" disabled>
+                <option value="production" selected>Production</option>
+              </select>
+              <button
+                id="btnPing"
+                type="button"
+                class="btn btn-ghost btn-sm"
+                title="Tes koneksi ke SATUSEHAT & Database"
+              >
+                <svg
+                  class="ico"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.2h-3.2"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                Cek Koneksi
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===== Navigation Tabs ===== -->
+        <nav class="nav-tabs" aria-label="Modul Utama">
+          <div class="nav-tabs-inner">
+            <button
+              type="button"
+              class="tab-btn active"
+              data-tab="ssrme"
+              id="tabBtnSsrme"
+            >
+              <svg
+                class="ico"
+                viewBox="0 0 20 20"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M6 2.5h5.5L15.5 6.5v11a1 1 0 0 1-1 1h-8.5a1 1 0 0 1-1-1v-14a1 1 0 0 1 1-1Z"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M11 2.5v4.5h4.5M7.5 10.5h5M7.5 13.5h5"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <span>Modul SSRME</span>
+              <span class="tab-desc">Akses Rekam Medis</span>
+            </button>
+            <button type="button" class="tab-btn" data-tab="kyc" id="tabBtnKyc">
+              <svg
+                class="ico"
+                viewBox="0 0 20 20"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M10 2.2 16.5 5v4.8c0 4-2.7 7-6.5 8-3.8-1-6.5-4-6.5-8V5L10 2.2Z"
+                  stroke="currentColor"
+                  stroke-width="1.7"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="m7.3 10.2 1.8 1.8 3.6-3.8"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span>Modul KYC</span>
+              <span class="tab-desc">Validasi SATUSEHAT Mobile</span>
+            </button>
+          </div>
+        </nav>
+      </header>
+
+      <main class="container">
+        <!-- ========================================================= -->
+        <!-- TAB 1: MODUL SSRME                                        -->
+        <!-- ========================================================= -->
+        <section id="panelSsrme" class="tab-panel">
+          <div class="workspace-grid">
+            <!-- Kiri: Daftar Pasien & Kunjungan -->
+            <div class="card card-table">
+              <div class="card-head">
+                <div>
+                  <h2>Daftar Kunjungan Pasien</h2>
+                  <p class="muted small">
+                    Pilih pasien dari database bridging untuk mengisi form SSRME
+                    secara otomatis.
+                  </p>
+                </div>
+                <span id="ssrmeTotalBadge" class="count-badge">0 data</span>
+              </div>
+
+              <div class="toolbar">
+                <div class="search-box">
+                  <svg
+                    class="search-icon"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      cx="9"
+                      cy="9"
+                      r="5.8"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                    />
+                    <path
+                      d="m13.5 13.5 3.6 3.6"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <input
+                    id="ssrmeSearch"
+                    type="search"
+                    placeholder="Cari No. RM, Nama Pasien, IHS ID, NIK, atau Dokter..."
+                  />
+                </div>
+                <div class="search-select" id="ssrmeUnitSelect">
+                  <input
+                    id="ssrmeUnitInput"
+                    type="text"
+                    autocomplete="off"
+                    placeholder="Semua Unit / Poli (ketik untuk cari)"
+                    aria-label="Filter Poliklinik / Unit"
+                    role="combobox"
+                    aria-expanded="false"
+                    aria-controls="ssrmeUnitMenu"
+                  />
+                  <button
+                    id="ssrmeUnitClear"
+                    type="button"
+                    class="ss-clear"
+                    title="Reset unit"
+                    hidden
+                  >
+                    &#10005;
+                  </button>
+                  <button
+                    id="ssrmeUnitToggle"
+                    type="button"
+                    class="ss-arrow"
+                    title="Tampilkan daftar unit"
+                    tabindex="-1"
+                  >
+                    <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                      <path
+                        d="M2.5 4.5 6 8l3.5-3.5"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                  </button>
+                  <ul
+                    id="ssrmeUnitMenu"
+                    class="ss-menu"
+                    role="listbox"
+                    hidden
+                  ></ul>
+                </div>
+                <label class="toggle-chip">
+                  <input id="ssrmeOnlyReady" type="checkbox" checked />
+                  <span>Data IHS Lengkap</span>
+                </label>
+                <button
+                  id="btnSsrmeRefresh"
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                >
+                  <svg
+                    class="ico"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.2h-3.2"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  Muat Ulang
+                </button>
+              </div>
+
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>No. RM &amp; Pasien</th>
+                      <th>Unit &amp; Tgl Kunjungan</th>
+                      <th>Dokter Penanggung Jawab</th>
+                      <th class="col-action">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="ssrmeTableBody">
+                    <tr>
+                      <td colspan="4" class="empty-cell">
+                        Memuat data kunjungan...
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="pagination">
+                <span id="ssrmePageInfo" class="muted small">Halaman 1</span>
+                <div class="page-btns">
+                  <button
+                    id="ssrmePrev"
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    disabled
+                  >
+                    &larr; Sebelumnya
+                  </button>
+                  <button
+                    id="ssrmeNext"
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    disabled
+                  >
+                    Berikutnya &rarr;
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Kanan: Form Akses SSRME -->
+            <div class="side-stack">
+              <div class="card card-accent">
+                <div class="card-head">
+                  <div>
+                    <h2>Buka SSRME Pasien</h2>
+                    <p class="muted small">
+                      Pastikan Patient ID &amp; Practitioner ID (IHS) sudah
+                      terisi.
+                    </p>
+                  </div>
+                  <div class="head-actions">
+                    <button
+                      id="btnTutorialConsent"
+                      type="button"
+                      class="btn btn-soft btn-xs"
+                    >
+                      <svg
+                        class="ico"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        <circle
+                          cx="10"
+                          cy="10"
+                          r="7.5"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                        />
+                        <path
+                          d="M10 9.2v4.3M10 6.5h.01"
+                          stroke="currentColor"
+                          stroke-width="1.9"
+                          stroke-linecap="round"
+                        />
+                      </svg>
+                      Tutorial Consent SSM
+                    </button>
+                    <button
+                      id="btnSsrmeClear"
+                      type="button"
+                      class="btn btn-ghost btn-xs"
+                    >
+                      Reset
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  id="ssrmeSelectedBanner"
+                  class="selected-banner"
+                  hidden
+                ></div>
+
+                <div class="form-grid">
+                  <label>
+                    Patient ID (IHS) <span class="req">*</span>
+                    <input id="patient_id" placeholder="Contoh: P01521788033" />
+                  </label>
+                  <label>
+                    Nama Pasien <span class="req">*</span>
+                    <input
+                      id="patient_name"
+                      placeholder="Nama lengkap pasien"
+                    />
+                  </label>
+                  <label>
+                    Practitioner ID (IHS) <span class="req">*</span>
+                    <input
+                      id="practitioner_id"
+                      placeholder="Contoh: 10001324256"
+                    />
+                  </label>
+                  <label>
+                    Nama Dokter <span class="req">*</span>
+                    <input
+                      id="practitioner_name"
+                      placeholder="Nama lengkap dokter"
+                    />
+                  </label>
+                  <label class="span-2">
+                    Operator ID <span class="opt">(opsional)</span>
+                    <input
+                      id="operator_id"
+                      placeholder="ID operator / unit SIMRS"
+                    />
+                  </label>
+                </div>
+
+                <label class="check-box">
+                  <input id="emergency" type="checkbox" />
+                  <span>Kondisi Emergency (bypass consent pasien)</span>
+                </label>
+
+                <div id="emgBox" hidden class="emergency-box">
+                  <p class="warn-inline">
+                    &#9888; Akses emergency dicatat pada audit trail RSI Garam
+                    Kalianget.
+                  </p>
+                  <div class="form-grid">
+                    <label>
+                      Alasan Emergency <span class="req">*</span>
+                      <input
+                        id="emergency_reason"
+                        placeholder="Misal: Pasien tidak sadar"
+                      />
+                    </label>
+                    <label>
+                      Nama Pengantar/Wali <span class="req">*</span>
+                      <input
+                        id="companion_name"
+                        placeholder="Nama wali/keluarga"
+                      />
+                    </label>
+                    <label>
+                      Hubungan
+                      <input
+                        id="companion_relation"
+                        placeholder="Suami / Orang tua"
+                      />
+                    </label>
+                    <label>
+                      Kontak Wali
+                      <input
+                        id="companion_contact"
+                        placeholder="08xx-xxxx-xxxx"
+                        inputmode="tel"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div class="btn-row">
+                  <button
+                    id="btnAccess"
+                    type="button"
+                    class="btn btn-primary btn-grow"
+                  >
+                    <svg
+                      class="ico"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <rect
+                        x="4"
+                        y="9"
+                        width="12"
+                        height="8.5"
+                        rx="2"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                      />
+                      <path
+                        d="M6.8 9V6.5a3.2 3.2 0 1 1 6.4 0V9"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                    Buka SSRME
+                  </button>
+                  <button id="btnConsent" type="button" class="btn btn-outline">
+                    <svg
+                      class="ico"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <rect
+                        x="3"
+                        y="3"
+                        width="5.5"
+                        height="5.5"
+                        rx="1"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                      />
+                      <rect
+                        x="11.5"
+                        y="3"
+                        width="5.5"
+                        height="5.5"
+                        rx="1"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                      />
+                      <rect
+                        x="3"
+                        y="11.5"
+                        width="5.5"
+                        height="5.5"
+                        rx="1"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                      />
+                      <path
+                        d="M12 12h2v2h-2zm3 3h2v2h-2zm-3 2h2m3-5v2"
+                        stroke="currentColor"
+                        stroke-width="1.6"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                    Minta Consent (QR / SSM)
+                  </button>
+                </div>
+              </div>
+
+              <!-- Hasil SSRME -->
+              <div id="resultSsrme" class="card result-card" hidden>
+                <div class="card-head">
+                  <h3>Hasil Akses SSRME</h3>
+                  <button
+                    type="button"
+                    class="icon-close"
+                    data-close="resultSsrme"
+                    title="Tutup"
+                  >
+                    &#10005;
+                  </button>
+                </div>
+                <div id="resultSsrmeBody"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- TAB 2: MODUL KYC                                          -->
+        <!-- ========================================================= -->
+        <section id="panelKyc" class="tab-panel" hidden>
+          <!-- Kartu Ringkasan KYC -->
+          <div class="stats-grid" id="kycStatsGrid">
+            <button
+              type="button"
+              class="stat-card active"
+              data-kyc-filter="all"
+            >
+              <span class="stat-label">Total Pasien (NIK Valid)</span>
+              <strong class="stat-value" id="statTotal">-</strong>
+            </button>
+            <button
+              type="button"
+              class="stat-card stat-warn"
+              data-kyc-filter="unvalidated"
+            >
+              <span class="stat-label">Belum Terverifikasi KYC</span>
+              <strong class="stat-value" id="statUnvalidated">-</strong>
+            </button>
+            <button
+              type="button"
+              class="stat-card stat-ok"
+              data-kyc-filter="validated"
+            >
+              <span class="stat-label">Terverifikasi Otomatis</span>
+              <strong class="stat-value" id="statValidated">-</strong>
+            </button>
+            <button type="button" class="stat-card" data-kyc-filter="has_ihs">
+              <span class="stat-label">Sudah Punya IHS</span>
+              <strong class="stat-value" id="statHasIhs">-</strong>
+            </button>
+            <button type="button" class="stat-card" data-kyc-filter="no_ihs">
+              <span class="stat-label">Belum Punya IHS</span>
+              <strong class="stat-value" id="statNoIhs">-</strong>
+            </button>
+          </div>
+
+          <div class="workspace-grid">
+            <!-- Kiri: Tabel Pasien KYC dengan Filter -->
+            <div class="card card-table">
+              <div class="card-head">
+                <div>
+                  <h2>Data Pasien &amp; Deteksi Otomatis KYC / IHS</h2>
+                  <p class="muted small">
+                    Status IHS disinkronkan otomatis dari database &amp;
+                    SATUSEHAT FHIR. Status verifikasi KYC terdeteksi otomatis
+                    dari riwayat challenge-code / consent SATUSEHAT Mobile.
+                  </p>
+                </div>
+                <span id="kycTotalBadge" class="count-badge">0 pasien</span>
+              </div>
+
+              <div class="toolbar">
+                <div class="search-box">
+                  <svg
+                    class="search-icon"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <circle
+                      cx="9"
+                      cy="9"
+                      r="5.8"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                    />
+                    <path
+                      d="m13.5 13.5 3.6 3.6"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                  <input
+                    id="kycSearch"
+                    type="search"
+                    placeholder="Cari No. RM, Nama Pasien, NIK (16 digit), atau IHS ID..."
+                  />
+                </div>
+                <select id="kycFilter" aria-label="Filter Status KYC">
+                  <option value="all">Semua Pasien</option>
+                  <option value="unvalidated">Belum Terverifikasi KYC</option>
+                  <option value="validated">Terverifikasi Otomatis</option>
+                  <option value="no_ihs">Belum Punya IHS</option>
+                  <option value="has_ihs">Sudah Punya IHS</option>
+                </select>
+                <button
+                  id="btnKycRefresh"
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                >
+                  <svg
+                    class="ico"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.2h-3.2"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                  Muat Ulang
+                </button>
+              </div>
+
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>No. RM &amp; Pasien</th>
+                      <th>NIK &amp; IHS SATUSEHAT</th>
+                      <th>Deteksi Otomatis</th>
+                      <th class="col-action">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="kycTableBody">
+                    <tr>
+                      <td colspan="4" class="empty-cell">
+                        Memuat data pasien...
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <div class="pagination">
+                <span id="kycPageInfo" class="muted small">Halaman 1</span>
+                <div class="page-btns">
+                  <button
+                    id="kycPrev"
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    disabled
+                  >
+                    &larr; Sebelumnya
+                  </button>
+                  <button
+                    id="kycNext"
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    disabled
+                  >
+                    Berikutnya &rarr;
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Kanan: Form Proses KYC -->
+            <div class="side-stack">
+              <div class="card card-accent">
+                <div class="card-head">
+                  <div>
+                    <h2>Proses Validasi KYC</h2>
+                    <p class="muted small">
+                      Buka form validasi SATUSEHAT untuk verifikasi akun pasien.
+                    </p>
+                  </div>
+                  <button
+                    id="btnTutorialKyc"
+                    type="button"
+                    class="btn btn-soft btn-xs"
+                  >
+                    <svg
+                      class="ico"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <circle
+                        cx="10"
+                        cy="10"
+                        r="7.5"
+                        stroke="currentColor"
+                        stroke-width="1.7"
+                      />
+                      <path
+                        d="M10 9.2v4.3M10 6.5h.01"
+                        stroke="currentColor"
+                        stroke-width="1.9"
+                        stroke-linecap="round"
+                      />
+                    </svg>
+                    Tutorial Kode SSM
+                  </button>
+                </div>
+
+                <fieldset class="step-box">
+                  <legend>Langkah 1 &mdash; Form Validasi oleh Petugas</legend>
+                  <div class="field-group">
+                    <label for="agentQuickInput">
+                      Pilih Cepat Petugas / Dokter
+                      <span class="opt">(opsional)</span>
+                    </label>
+                    <div class="search-select search-select-full" id="agentQuickSelect">
+                      <input
+                        id="agentQuickInput"
+                        type="text"
+                        autocomplete="off"
+                        placeholder="Ketik nama atau NIK petugas/dokter..."
+                        aria-label="Pilih Cepat Petugas / Dokter"
+                        role="combobox"
+                        aria-expanded="false"
+                        aria-controls="agentQuickMenu"
+                      />
+                      <button
+                        id="agentQuickClear"
+                        type="button"
+                        class="ss-clear"
+                        title="Hapus pilihan petugas"
+                        hidden
+                      >
+                        &#10005;
+                      </button>
+                      <button
+                        id="agentQuickToggle"
+                        type="button"
+                        class="ss-arrow"
+                        title="Tampilkan daftar petugas / dokter"
+                        tabindex="-1"
+                      >
+                        <svg viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                          <path
+                            d="M2.5 4.5 6 8l3.5-3.5"
+                            stroke="currentColor"
+                            stroke-width="1.6"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                          />
+                        </svg>
+                      </button>
+                      <ul
+                        id="agentQuickMenu"
+                        class="ss-menu"
+                        role="listbox"
+                        hidden
+                      ></ul>
+                    </div>
+                  </div>
+                  <div class="form-grid">
+                    <label>
+                      NIK Petugas (16 digit) <span class="req">*</span>
+                      <input
+                        id="agent_nik"
+                        inputmode="numeric"
+                        maxlength="16"
+                        placeholder="3529xxxxxxxxxxxx"
+                      />
+                    </label>
+                    <label>
+                      Nama Petugas <span class="req">*</span>
+                      <input
+                        id="agent_name"
+                        placeholder="Nama lengkap petugas"
+                      />
+                    </label>
+                  </div>
+                  <div class="btn-row">
+                    <button
+                      id="btnKycUrl"
+                      type="button"
+                      class="btn btn-primary btn-grow"
+                    >
+                      &#8599; Buka Form Validasi KYC
+                    </button>
+                  </div>
+                  <div id="kycSessionStatus" class="session-pill" hidden></div>
+
+                  <div id="kycLinkBox" hidden class="kyc-link-box">
+                    <p class="small">
+                      <strong>Form validasi siap.</strong> Jika tab baru tidak
+                      terbuka otomatis, klik tombol di bawah:
+                    </p>
+                    <div class="btn-row" style="margin-top: 8px">
+                      <a
+                        id="kycOpenLink"
+                        class="btn btn-primary btn-sm"
+                        href="#"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        referrerpolicy="no-referrer"
+                      >
+                        &#8599; Buka Halaman Validasi SATUSEHAT
+                      </a>
+                    </div>
+                    <p id="kycUrlText" class="url-text muted"></p>
+                  </div>
+                </fieldset>
+
+                <!-- Info Production (otomatis tampil saat environment = production) -->
+                <div id="kycProdNotice" class="info-box" hidden>
+                  <strong>Mode Production Aktif</strong>
+                  <p class="small" style="margin-top: 4px">
+                    Pada SATUSEHAT Production, fitur
+                    <em>Generate Kode Verifikasi</em> via API dinonaktifkan oleh
+                    Kemenkes. Pasien membuka kode 6 digit langsung di aplikasi
+                    <b>SATUSEHAT Mobile</b> (<em
+                      >Profil &rarr; Kode Identitas</em
+                    >), lalu petugas menginputnya pada halaman validasi di
+                    Langkah 1.
+                  </p>
+                </div>
+
+                <!-- Langkah 2 (otomatis disembunyikan saat environment = production) -->
+                <fieldset id="kycChallengeBox" class="step-box">
+                  <legend>
+                    Langkah 2 &mdash; Generate Kode Verifikasi (Sandbox)
+                  </legend>
+                  <div class="form-grid">
+                    <label>
+                      NIK Pasien (16 digit) <span class="req">*</span>
+                      <input
+                        id="kyc_nik"
+                        inputmode="numeric"
+                        maxlength="16"
+                        placeholder="Pilih pasien di tabel atau ketik"
+                      />
+                    </label>
+                    <label>
+                      Nama Pasien (KTP) <span class="req">*</span>
+                      <input
+                        id="kyc_name"
+                        placeholder="Nama pasien sesuai KTP"
+                      />
+                    </label>
+                  </div>
+                  <div class="btn-row">
+                    <button
+                      id="btnChallenge"
+                      type="button"
+                      class="btn btn-outline btn-grow"
+                    >
+                      <svg
+                        class="ico"
+                        viewBox="0 0 20 20"
+                        fill="none"
+                        aria-hidden="true"
+                      >
+                        <circle
+                          cx="7.5"
+                          cy="10"
+                          r="3.5"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                        />
+                        <path
+                          d="M11 10h6.5M15 10v2.5M17.5 10v2"
+                          stroke="currentColor"
+                          stroke-width="1.7"
+                          stroke-linecap="round"
+                        />
+                      </svg>
+                      Generate Kode Verifikasi
+                    </button>
+                  </div>
+                </fieldset>
+              </div>
+
+              <!-- Hasil KYC -->
+              <div id="resultKyc" class="card result-card" hidden>
+                <div class="card-head">
+                  <h3>Hasil Proses KYC</h3>
+                  <button
+                    type="button"
+                    class="icon-close"
+                    data-close="resultKyc"
+                    title="Tutup"
+                  >
+                    &#10005;
+                  </button>
+                </div>
+                <div id="resultKycBody"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <div class="footer-inner">
+          <span
+            >&copy; RSI Garam Kalianget &bull; YARISGA &mdash; Bridging
+            SATUSEHAT KEMENKES RI</span
+          >
+          <span class="muted">Integrasi SSRME &amp; KYC Otomatis</span>
+        </div>
+      </footer>
+
+      <!-- Loading Toast -->
+      <div id="loadingOverlay" hidden aria-live="polite" aria-label="Memuat...">
+        <div class="spinner"></div>
+        <span id="loadingText">Memproses...</span>
+      </div>
+
+      <!-- ===== Modal Tutorial Kode Verifikasi SATUSEHAT Mobile ===== -->
+      <div
+        id="modalKycTutorial"
+        class="modal-backdrop"
+        hidden
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modalKycTitle"
+      >
+        <div class="modal-dialog modal-wide">
+          <div class="modal-head">
+            <div>
+              <h3 id="modalKycTitle">
+                Tutorial Menampilkan Kode Verifikasi (Kode Akses) di SATUSEHAT
+                Mobile
+              </h3>
+              <p class="muted small">
+                Panduan visual untuk pasien saat proses validasi profil / KYC
+                (Centang Biru) di fasyankes.
+              </p>
+            </div>
+            <button
+              type="button"
+              class="icon-close"
+              data-modal-close="modalKycTutorial"
+              title="Tutup"
+            >
+              &#10005;
+            </button>
+          </div>
+          <div class="modal-body">
+            <div class="tutorial-prereq">
+              <strong>Persyaratan:</strong> Pasien hadir membawa
+              <b>KTP asli</b> dan aplikasi <b>SATUSEHAT Mobile</b> sudah login
+              memakai akun utama pasien.
+            </div>
+            <div class="tutorial-img-wrap">
+              <img
+                src="tutorial-kyc.svg"
+                alt="Tutorial visual menampilkan Kode Verifikasi 6 digit di aplikasi SATUSEHAT Mobile"
+                class="tutorial-img"
+              />
+            </div>
+            <p class="tutorial-caption">
+              Ringkasan: Buka <b>SATUSEHAT Mobile</b> &rarr; ikon
+              <b>Profil</b> (pojok kanan atas) &rarr;
+              <b>Kode Identitas</b> &rarr; <b>Kode Akses</b> &rarr; sebutkan
+              <b>6 digit kode</b> ke petugas untuk validasi KYC.
+            </p>
+          </div>
+          <div class="modal-foot">
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              data-modal-close="modalKycTutorial"
+            >
+              Mengerti, Tutup
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ===== Modal Tutorial Consent SATUSEHAT Mobile ===== -->
+      <div
+        id="modalConsentTutorial"
+        class="modal-backdrop"
+        hidden
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modalConsentTitle"
+      >
+        <div class="modal-dialog modal-wide">
+          <div class="modal-head">
+            <div>
+              <h3 id="modalConsentTitle">
+                Tutorial Persetujuan (Consent) Akses Rekam Medis di SATUSEHAT
+                Mobile
+              </h3>
+              <p class="muted small">
+                Pasien cukup scan QR Code atau setujui notifikasi langsung di
+                SATUSEHAT Mobile (tanpa kirim tautan manual).
+              </p>
+            </div>
+            <button
+              type="button"
+              class="icon-close"
+              data-modal-close="modalConsentTutorial"
+              title="Tutup"
+            >
+              &#10005;
+            </button>
+          </div>
+          <div class="modal-body">
+            <div class="tutorial-prereq">
+              <strong>Prasyarat Wajib:</strong> Akun SATUSEHAT Mobile pasien
+              harus sudah berstatus <b>Centang Biru (Terverifikasi KYC)</b> dan
+              memiliki <b>PIN 6 digit</b>.
+            </div>
+            <div class="tutorial-img-wrap">
+              <img
+                src="tutorial-consent.svg"
+                alt="Tutorial visual menyetujui Consent SSRME langsung di SATUSEHAT Mobile"
+                class="tutorial-img"
+              />
+            </div>
+            <p class="tutorial-caption">
+              Ringkasan: Klik <b>Buka SSRME</b> / <b>Minta Consent</b> &rarr;
+              pasien scan QR dari layar atau buka menu
+              <b>Notifikasi / Consent</b> di <b>SATUSEHAT Mobile</b> &rarr;
+              pilih <b>Setuju + PIN 6 digit</b> &rarr; petugas klik
+              <b>Coba Buka SSRME Lagi</b>.
+            </p>
+            <div class="tutorial-note">
+              <b>Catatan Kondisi Gawat Darurat:</b> Jika pasien tidak sadar atau
+              dalam kondisi gawat darurat medis, centang
+              <b>Kondisi Emergency (bypass consent)</b> dan isi alasan serta
+              data pengantar/wali.
+            </div>
+          </div>
+          <div class="modal-foot">
+            <button
+              type="button"
+              class="btn btn-primary btn-sm"
+              data-modal-close="modalConsentTutorial"
+            >
+              Mengerti, Tutup
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>

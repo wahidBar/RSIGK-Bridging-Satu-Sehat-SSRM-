@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 228 106" fill="none">
+  <defs>
+    <linearGradient id="bridgeTop" x1="80" y1="24" x2="146" y2="74" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1D4ED8"/>
+      <stop offset="55%" stop-color="#0EA5E9"/>
+      <stop offset="100%" stop-color="#00A896"/>
+    </linearGradient>
+    <linearGradient id="bridgeBot" x1="80" y1="74" x2="146" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F4C81"/>
+      <stop offset="50%" stop-color="#00A896"/>
+      <stop offset="100%" stop-color="#C4D600"/>
+    </linearGradient>
+    <mask id="rsiGMask">
+      <rect x="0" y="0" width="110" height="106" fill="white"/>
+      <!-- Stylized G cutout matching RSI Garam Kalianget mark -->
+      <path d="M55 43 A19 19 0 1 0 58 67 L58 55 L42 55" stroke="black" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    </mask>
+  </defs>
+
+  <!-- Left: RSI Garam Kalianget Cross (Green outer accent + Red Cross with G cutout) -->
+  <g mask="url(#rsiGMask)">
+    <!-- Green corner triangles -->
+    <!-- <path d="M16 33 H34 V95 H16 C12 95 9 92 9 88 V40 C9 36 12 33 16 33 Z" fill="#15803D"/> -->
+    <rect x="33" y="8" width="32" height="87" rx="5" fill="#E11D2E"/>
+    <rect x="13" y="33" width="76" height="36" rx="5" fill="#E11D2E"/>
+  </g>
+
+  <!-- Center: Bridging DNA / Circuit Connector -->
+  <path d="M84 30 C104 30, 108 68, 128 68" stroke="url(#bridgeTop)" stroke-width="11" stroke-linecap="round" fill="none"/>
+  <path d="M84 68 C104 68, 108 30, 128 30" stroke="url(#bridgeBot)" stroke-width="11" stroke-linecap="round" fill="none"/>
+  <path d="M96 49 H116" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="95" cy="49" r="3.6" fill="#0EA5E9" stroke="#ffffff" stroke-width="1.5"/>
+  <circle cx="117" cy="49" r="3.6" fill="#A3E635" stroke="#ffffff" stroke-width="1.5"/>
+
+  <!-- Right: SATUSEHAT 4-Petal Mark -->
+  <g transform="translate(126, 6)">
+    <!-- Top-left lime circle + L petal -->
+    <circle cx="15" cy="9" r="8.5" fill="#C4D600"/>
+    <path d="M7 28 C7 24 10 21 14 21 H26 C30 21 33 24 33 28 V42 H14 C10 42 7 39 7 35 Z" fill="#C4D600"/>
+    <path d="M27 7 C27 4 30 1 34 1 H38 C42 1 44 4 44 8 V42 H31 C28 42 27 40 27 37 Z" fill="#C4D600"/>
+
+    <!-- Top-right teal petal -->
+    <path d="M49 4 C49 1.5 51.5 0 54 0 H62 C65 0 67 2 67 5 V22 H84 C87 22 89 24 89 27 V36 C89 39.5 86 42 82.5 42 H49 Z" fill="#00A896"/>
+
+    <!-- Bottom-left teal petal -->
+    <path d="M7 53 C7 49.5 9.5 47 13 47 H44 V81 C44 84.5 41.5 87 38 87 H29 C26 87 24 85 24 82 V65 H11 C8.5 65 7 63 7 60 Z" fill="#00A896"/>
+
+    <!-- Bottom-right teal petal -->
+    <path d="M49 47 H82.5 C86 47 89 49.5 89 53 V61 C89 64 87 66 84 66 H67 V83 C67 85.5 65 87 62 87 H54 C51 87 49 85 49 82 Z" fill="#00A896"/>
+  </g>
+</svg>
+
