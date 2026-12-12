@@ -1,1 +1,12 @@
-{}
+{
+  "3529011310000002": {
+    "nik": "3529011310000002",
+    "no_rm": "100461",
+    "name": "RASYIQAL FIKRI. SDR",
+    "ihs_number": "P01196492699",
+    "agent_name": "drg. Roni Handika",
+    "source": "manual",
+    "env": "production",
+    "validated_at": "2026-12-12T03:52:25.438Z"
+  }
+}

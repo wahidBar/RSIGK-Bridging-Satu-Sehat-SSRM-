@@ -16,10 +16,14 @@ const state = {
   kycPage: 1,
   kycFilter: 'all',
   kycSelectedNik: null,
+  kycSelectedRow: null,
 };
 
 let ssrmeTimer = null;
 let kycTimer = null;
+let ssrmeReqSeq = 0;
+let kycReqSeq = 0;
+let pendingKycSyncRows = null;
 
 /* ===== Helpers ===== */
 function esc(s) {
@@ -127,6 +131,11 @@ function switchTab(tabName) {
   $('tabBtnKyc').classList.toggle('active', state.tab === 'kyc');
   $('panelSsrme').hidden = state.tab !== 'ssrme';
   $('panelKyc').hidden = state.tab !== 'kyc';
+  if (state.tab === 'kyc' && pendingKycSyncRows) {
+    const rowsToSync = pendingKycSyncRows;
+    pendingKycSyncRows = null;
+    autoSyncIhsForMissingRows(rowsToSync);
+  }
 }
 
 $('tabBtnSsrme').addEventListener('click', () => switchTab('ssrme'));
@@ -390,6 +399,7 @@ setupSearchSelect({
 
 async function loadSsrmePatients(page = 1) {
   state.ssrmePage = page;
+  const reqId = ++ssrmeReqSeq;
   const params = new URLSearchParams({
     q: $('ssrmeSearch').value.trim(),
     unit: state.ssrmeUnit,
@@ -399,6 +409,7 @@ async function loadSsrmePatients(page = 1) {
   });
 
   const d = await apiFetch('/ui-api/patients/ssrme?' + params.toString(), { headers: uiHeaders(false) });
+  if (reqId !== ssrmeReqSeq) return;
   const tbody = $('ssrmeTableBody');
 
   if (!d.success) {
@@ -585,18 +596,51 @@ document.querySelectorAll('#kycStatsGrid .stat-card').forEach((btn) => {
 
 $('kycFilter').addEventListener('change', () => setKycFilter($('kycFilter').value));
 
+function renderKycConfirmBox(row) {
+  const emptyEl = $('kycConfirmEmpty');
+  const activeEl = $('kycConfirmActive');
+  const infoEl = $('kycConfirmInfo');
+  const markBtn = $('btnMarkKycValid');
+  const unmarkBtn = $('btnUnmarkKycValid');
+  if (!row) {
+    emptyEl.hidden = false;
+    activeEl.hidden = true;
+    return;
+  }
+  emptyEl.hidden = true;
+  activeEl.hidden = false;
+  const ihsBadge = row.ihs_id
+    ? `<span class="tag tag-teal mono">${esc(row.ihs_id)}</span>`
+    : '<span class="tag tag-muted">Belum Ada IHS</span>';
+  const statusLine = row.kyc_validated
+    ? `<span class="tag tag-ok">&#10003; Terverifikasi KYC</span> <span class="muted small">${esc(sourceLabel(row.kyc_source))}${row.kyc_validated_at ? ' &middot; ' + esc(fmtDate(row.kyc_validated_at)) : ''}</span>`
+    : '<span class="tag tag-warn">Belum Tercatat Verif KYC</span>';
+
+  infoEl.innerHTML = `
+    <div><strong>${esc(row.name)}</strong> &middot; RM <span class="mono">${esc(row.no_rm || '-')}</span></div>
+    <div class="muted small">NIK: <span class="mono">${esc(row.nik)}</span> &nbsp; ${ihsBadge}</div>
+    <div style="margin-top:6px">${statusLine}</div>
+    ${row.kyc_validated ? '' : '<div class="muted small" style="margin-top:4px">SATUSEHAT tidak mengirim callback otomatis setelah form validasi selesai. Klik tombol di bawah jika pasien sudah Centang Biru di SATUSEHAT Mobile.</div>'}
+  `;
+  markBtn.hidden = Boolean(row.kyc_validated);
+  unmarkBtn.hidden = !row.kyc_validated;
+}
+
 function selectKycRow(row) {
   state.kycSelectedNik = row.nik;
+  state.kycSelectedRow = row;
   $('kyc_nik').value = row.nik || '';
   $('kyc_name').value = row.name || '';
   document.querySelectorAll('#kycTableBody tr').forEach((tr) => {
     tr.classList.toggle('selected-row', tr.dataset.nik === row.nik);
   });
+  renderKycConfirmBox(row);
 }
 
 function sourceLabel(src) {
   if (src === 'challenge_code') return 'Via Challenge Code';
   if (src === 'ssrme_consent') return 'Via Consent SSRME';
+  if (src === 'manual') return 'Via Form Validasi KYC';
   return 'Terdeteksi Otomatis';
 }
 
@@ -616,9 +660,19 @@ async function autoSyncIhsForMissingRows(rows) {
     const nik = tr.dataset.nik;
     const hit = byNik.get(nik);
     const slot = tr.querySelector('.ihs-slot');
+    const statusSlot = tr.querySelector('.kyc-status-slot');
     if (!slot || !hit) return;
     if (hit.found && hit.ihs_id) {
+      tr.dataset.ihsId = hit.ihs_id;
       slot.innerHTML = `<span class="tag tag-teal mono">${esc(hit.ihs_id)}</span> <span class="tag tag-ok">Live FHIR</span>`;
+      if (statusSlot && tr.dataset.kycValidated !== '1') {
+        statusSlot.innerHTML = '<span class="tag tag-teal">Terdaftar IHS</span><div class="cell-sub">Belum tercatat validasi KYC</div>';
+      }
+      if (state.kycSelectedRow && state.kycSelectedRow.nik === nik) {
+        state.kycSelectedRow.ihs_id = hit.ihs_id;
+        state.kycSelectedRow.has_ihs = true;
+        renderKycConfirmBox(state.kycSelectedRow);
+      }
     } else {
       slot.innerHTML = '<span class="tag tag-muted">Belum Ada IHS</span>';
     }
@@ -627,6 +681,7 @@ async function autoSyncIhsForMissingRows(rows) {
 
 async function loadKycPatients(page = 1) {
   state.kycPage = page;
+  const reqId = ++kycReqSeq;
   const params = new URLSearchParams({
     q: $('kycSearch').value.trim(),
     filter: state.kycFilter,
@@ -635,6 +690,7 @@ async function loadKycPatients(page = 1) {
   });
 
   const d = await apiFetch('/ui-api/patients/kyc?' + params.toString(), { headers: uiHeaders(false) });
+  if (reqId !== kycReqSeq) return;
   const tbody = $('kycTableBody');
 
   if (!d.success) {
@@ -660,7 +716,13 @@ async function loadKycPatients(page = 1) {
     rows.forEach((row) => {
       const tr = document.createElement('tr');
       tr.dataset.nik = row.nik;
-      if (state.kycSelectedNik === row.nik) tr.classList.add('selected-row');
+      tr.dataset.ihsId = row.ihs_id || '';
+      tr.dataset.kycValidated = row.kyc_validated ? '1' : '0';
+      if (state.kycSelectedNik === row.nik) {
+        tr.classList.add('selected-row');
+        state.kycSelectedRow = row;
+        renderKycConfirmBox(row);
+      }
 
       const ihsHtml = row.has_ihs
         ? `<span class="tag tag-teal mono">${esc(row.ihs_id)}</span>`
@@ -669,7 +731,7 @@ async function loadKycPatients(page = 1) {
       const statusHtml = row.kyc_validated
         ? `<span class="tag tag-ok">&#10003; Terverifikasi KYC</span><div class="cell-sub">${esc(sourceLabel(row.kyc_source))}${row.kyc_validated_at ? ' &middot; ' + esc(fmtDate(row.kyc_validated_at)) : ''}</div>`
         : row.has_ihs
-          ? '<span class="tag tag-teal">Terdaftar IHS</span><div class="cell-sub">Belum tercatat validasi KYC lokal</div>'
+          ? '<span class="tag tag-teal">Terdaftar IHS</span><div class="cell-sub">Belum tercatat validasi KYC</div>'
           : '<span class="tag tag-warn">Belum Validasi / IHS</span>';
 
       tr.innerHTML = `
@@ -681,7 +743,7 @@ async function loadKycPatients(page = 1) {
           <div class="mono">${esc(row.nik)}</div>
           <div class="cell-sub ihs-slot">${ihsHtml}</div>
         </td>
-        <td>${statusHtml}</td>
+        <td class="kyc-status-slot">${statusHtml}</td>
         <td class="col-action">
           <button type="button" class="btn btn-outline btn-xs btn-pick-kyc">Pilih</button>
         </td>
@@ -695,8 +757,13 @@ async function loadKycPatients(page = 1) {
       tbody.appendChild(tr);
     });
 
-    // Cek IHS otomatis via SATUSEHAT FHIR untuk baris yang ihs_id-nya belum ada di DB
-    autoSyncIhsForMissingRows(rows);
+    // Cek IHS otomatis via SATUSEHAT FHIR hanya saat tab KYC aktif (hindari beban saat startup)
+    if (state.tab === 'kyc') {
+      pendingKycSyncRows = null;
+      autoSyncIhsForMissingRows(rows);
+    } else {
+      pendingKycSyncRows = rows;
+    }
   }
 
   const maxPage = Math.max(1, Math.ceil(total / limit));
@@ -840,6 +907,44 @@ $('btnKycUrl').addEventListener('click', async () => {
     ${metaHtml(d)}
   `);
 });
+
+async function updateKycStatus(validated, btn) {
+  const row = state.kycSelectedRow;
+  if (!row || !/^\d{16}$/.test(row.nik || '')) return;
+  const tr = document.querySelector(`#kycTableBody tr[data-nik="${row.nik}"]`);
+  const ihsNumber = (tr && tr.dataset.ihsId) || row.ihs_id || '';
+  const d = await apiFetch(
+    '/ui-api/patients/kyc-status',
+    {
+      method: 'POST',
+      headers: uiHeaders(),
+      body: JSON.stringify({
+        nik: row.nik,
+        no_rm: row.no_rm || '',
+        name: row.name || '',
+        ihs_number: ihsNumber,
+        agent_name: $('agent_name').value.trim(),
+        validated,
+      }),
+    },
+    btn,
+    validated ? 'Mencatat status verifikasi KYC...' : 'Membatalkan status KYC...'
+  );
+  if (!d.success) return showResult('resultKyc', failHtml(d));
+
+  row.kyc_validated = validated;
+  row.kyc_source = validated ? 'manual' : null;
+  row.kyc_validated_at = d.data && d.data.entry ? d.data.entry.validated_at : null;
+  row.ihs_id = ihsNumber;
+  renderKycConfirmBox(row);
+  showResult('resultKyc', validated
+    ? `<div class="result-ok"><strong>&#10003; Status KYC tercatat</strong><br>Pasien <b>${esc(row.name)}</b> (${esc(row.nik)}) ditandai terverifikasi KYC.</div>`
+    : `<div class="result-warn"><strong>Status KYC dibatalkan</strong><br>Status untuk <b>${esc(row.name)}</b> dikembalikan ke belum tervalidasi.</div>`);
+  loadKycPatients(state.kycPage);
+}
+
+$('btnMarkKycValid').addEventListener('click', () => updateKycStatus(true, $('btnMarkKycValid')));
+$('btnUnmarkKycValid').addEventListener('click', () => updateKycStatus(false, $('btnUnmarkKycValid')));
 
 $('btnChallenge').addEventListener('click', async () => {
   const agentNik = $('agent_nik').value.trim();

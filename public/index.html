@@ -841,6 +841,25 @@
                   </p>
                 </div>
 
+                <!-- Langkah 2 (Production): Catat hasil validasi pasien terpilih -->
+                <fieldset id="kycConfirmBox" class="step-box">
+                  <legend>Langkah 2 &mdash; Konfirmasi Hasil Validasi KYC</legend>
+                  <div id="kycConfirmEmpty" class="muted small">
+                    Klik <b>Pilih</b> pada salah satu pasien di tabel sebelah kiri setelah selesai memverifikasi di portal SATUSEHAT.
+                  </div>
+                  <div id="kycConfirmActive" hidden>
+                    <div id="kycConfirmInfo" class="kyc-confirm-info"></div>
+                    <div class="btn-row" style="margin-top: 10px">
+                      <button id="btnMarkKycValid" type="button" class="btn btn-primary btn-sm btn-grow">
+                        &#10003; Tandai Sudah Verif KYC
+                      </button>
+                      <button id="btnUnmarkKycValid" type="button" class="btn btn-ghost btn-sm" hidden>
+                        Batalkan Status
+                      </button>
+                    </div>
+                  </div>
+                </fieldset>
+
                 <!-- Langkah 2 (otomatis disembunyikan saat environment = production) -->
                 <fieldset id="kycChallengeBox" class="step-box">
                   <legend>

@@ -6,10 +6,19 @@ const logger = require('../logger');
 
 let pool = null;
 const META_TTL_MS = 10 * 60 * 1000;
-const STATS_TTL_MS = 60 * 1000;
+const STATS_TTL_MS = 2 * 60 * 1000;
 
-let metaCache = { at: 0, doctors: [], docNameByIhs: new Map(), docNameByNik: new Map(), units: [], unitIdsByName: new Map() };
+let metaCache = {
+  at: 0,
+  doctors: [],
+  docIdsWithIhs: [],
+  docNameByIhs: new Map(),
+  docNameByNik: new Map(),
+  units: [],
+  unitIdsByName: new Map(),
+};
 let statsCache = { at: 0, data: null };
+let ssrmeCountCache = { ready: { at: 0, total: 0 }, all: { at: 0, total: 0 } };
 
 function getPool() {
   if (pool) return pool;
@@ -34,8 +43,17 @@ function getPool() {
 
 function setPool(customPool) {
   pool = customPool;
-  metaCache = { at: 0, doctors: [], docNameByIhs: new Map(), docNameByNik: new Map(), units: [], unitIdsByName: new Map() };
+  metaCache = {
+    at: 0,
+    doctors: [],
+    docIdsWithIhs: [],
+    docNameByIhs: new Map(),
+    docNameByNik: new Map(),
+    units: [],
+    unitIdsByName: new Map(),
+  };
   statsCache = { at: 0, data: null };
+  ssrmeCountCache = { ready: { at: 0, total: 0 }, all: { at: 0, total: 0 } };
 }
 
 function invalidateStats() {
@@ -67,6 +85,7 @@ async function ensureMeta() {
 
   const [docs] = await p.query(`
     SELECT
+      id,
       TRIM(ihs_id) AS ihs_id_dokter,
       TRIM(nama) AS dokter_nama,
       TRIM(nik) AS dokter_nik
@@ -86,6 +105,7 @@ async function ensureMeta() {
 
   const docNameByIhs = new Map();
   const docNameByNik = new Map();
+  const docIdsWithIhs = [];
   const doctors = [];
 
   for (const d of docs) {
@@ -96,9 +116,11 @@ async function ensureMeta() {
       : '';
     const name = d.dokter_nama ? String(d.dokter_nama).trim() : '';
     if (!ihs && !nik) continue;
+    if (ihs && d.id != null) docIdsWithIhs.push(Number(d.id));
     if (ihs && name) docNameByIhs.set(ihs, name);
     if (nik && name) docNameByNik.set(nik, name);
     doctors.push({
+      id: d.id != null ? Number(d.id) : null,
       ihs_id_dokter: ihs,
       dokter_nama: name || `Dokter (${ihs || nik})`,
       dokter_nik: nik,
@@ -116,6 +138,7 @@ async function ensureMeta() {
   metaCache = {
     at: Date.now(),
     doctors,
+    docIdsWithIhs,
     docNameByIhs,
     docNameByNik,
     units: Array.from(unitIdsByName.keys()),
@@ -130,9 +153,9 @@ async function listDoctors() {
 }
 
 /**
- * Daftar kunjungan untuk modul SSRME dari billing_rsijs
- * (JOIN b_pelayanan -> b_kunjungan -> b_ms_pasien -> b_ms_pegawai -> b_ms_unit).
- * Nilai ihs_id yang berisi 'gagal' atau kosong disaring otomatis.
+ * Daftar kunjungan untuk modul SSRME dari billing_rsijs.
+ * Dioptimalkan: ID dokter IHS & jumlah total default di-cache, pencarian teks `q`
+ * diselesaikan lebih dulu di b_ms_pasien + cache dokter agar query b_pelayanan memakai index.
  */
 async function listSsrmeVisits({ q = '', unit = '', onlyReady = true, page = 1, limit = 20 } = {}) {
   const p = getPool();
@@ -141,6 +164,10 @@ async function listSsrmeVisits({ q = '', unit = '', onlyReady = true, page = 1, 
   const cleanPage = Math.max(1, Number(page) || 1);
   const cleanLimit = Math.min(50, Math.max(5, Number(limit) || 20));
   const offset = (cleanPage - 1) * cleanLimit;
+
+  if (onlyReady && meta.docIdsWithIhs.length === 0) {
+    return { rows: [], total: 0, page: cleanPage, limit: cleanLimit, units: meta.units };
+  }
 
   const where = [
     'IFNULL(k.hapus, 0) = 0',
@@ -151,7 +178,8 @@ async function listSsrmeVisits({ q = '', unit = '', onlyReady = true, page = 1, 
 
   if (onlyReady) {
     where.push("mp.ihs_id REGEXP '^P[0-9]+$'");
-    where.push("peg.ihs_id REGEXP '^[0-9]+$'");
+    where.push(`pl.dokter_tujuan_id IN (${meta.docIdsWithIhs.map(() => '?').join(',')})`);
+    params.push(...meta.docIdsWithIhs);
   }
 
   const cleanUnit = String(unit || '').trim();
@@ -166,23 +194,88 @@ async function listSsrmeVisits({ q = '', unit = '', onlyReady = true, page = 1, 
     }
   }
 
+  let matchedPatIds = null;
   const cleanQ = String(q || '').trim();
   if (cleanQ) {
+    const qLower = cleanQ.toLowerCase();
     const like = `%${cleanQ}%`;
-    where.push('(mp.no_rm LIKE ? OR mp.nama LIKE ? OR mp.ihs_id LIKE ? OR mp.no_ktp LIKE ? OR peg.nama LIKE ? OR peg.ihs_id LIKE ?)');
-    params.push(like, like, like, like, like, like);
+    const matchedDocIds = meta.doctors
+      .filter((d) => (!onlyReady || d.ihs_id_dokter) && d.id != null)
+      .filter((d) =>
+        d.dokter_nama.toLowerCase().includes(qLower) ||
+        (d.ihs_id_dokter && d.ihs_id_dokter.toLowerCase().includes(qLower))
+      )
+      .map((d) => d.id);
+
+    const patWhere = ['(no_rm LIKE ? OR nama LIKE ? OR ihs_id LIKE ? OR no_ktp LIKE ?)'];
+    if (onlyReady) patWhere.push("ihs_id REGEXP '^P[0-9]+$'");
+    const [patRows] = await p.query(
+      `SELECT id FROM b_ms_pasien WHERE ${patWhere.join(' AND ')} LIMIT 500`,
+      [like, like, like, like]
+    );
+    matchedPatIds = patRows.map((x) => Number(x.id));
+
+    if (matchedPatIds.length < 500) {
+      const qConds = [];
+      if (matchedPatIds.length) {
+        qConds.push(`k.pasien_id IN (${matchedPatIds.map(() => '?').join(',')})`);
+        params.push(...matchedPatIds);
+      }
+      if (matchedDocIds.length && matchedDocIds.length <= 20) {
+        qConds.push(`pl.dokter_tujuan_id IN (${matchedDocIds.map(() => '?').join(',')})`);
+        params.push(...matchedDocIds);
+      }
+      if (!qConds.length) {
+        return { rows: [], total: 0, page: cleanPage, limit: cleanLimit, units: meta.units };
+      }
+      where.push(`(${qConds.join(' OR ')})`);
+    } else {
+      where.push('(mp.no_rm LIKE ? OR mp.nama LIKE ? OR mp.ihs_id LIKE ? OR mp.no_ktp LIKE ? OR peg.nama LIKE ? OR peg.ihs_id LIKE ?)');
+      params.push(like, like, like, like, like, like);
+    }
   }
 
+  const joinType = matchedPatIds && matchedPatIds.length > 0 && matchedPatIds.length < 500 ? 'INNER JOIN' : 'STRAIGHT_JOIN';
   const baseFrom = `
     FROM b_pelayanan pl
-    INNER JOIN b_kunjungan k ON k.id = pl.kunjungan_id
-    INNER JOIN b_ms_pasien mp ON mp.id = k.pasien_id
+    ${joinType} b_kunjungan k ON k.id = pl.kunjungan_id
+    ${joinType} b_ms_pasien mp ON mp.id = k.pasien_id
     LEFT JOIN b_ms_pegawai peg ON peg.id = pl.dokter_tujuan_id
     LEFT JOIN b_ms_unit u ON u.id = pl.unit_id
   `;
   const whereSql = 'WHERE ' + where.join(' AND ');
 
-  const [[countRow]] = await p.query(`SELECT COUNT(*) AS total ${baseFrom} ${whereSql}`, params);
+  let total = 0;
+  const isUnfiltered = !cleanQ && !cleanUnit;
+  const cacheSlot = onlyReady ? ssrmeCountCache.ready : ssrmeCountCache.all;
+  if (isUnfiltered && cacheSlot.at && Date.now() - cacheSlot.at < STATS_TTL_MS) {
+    total = cacheSlot.total;
+  } else {
+    let countSql;
+    let countParams;
+    if (isUnfiltered && !onlyReady) {
+      countSql = 'SELECT COUNT(*) AS total FROM b_pelayanan WHERE IFNULL(hapus, 0) = 0';
+      countParams = [];
+    } else if (isUnfiltered && onlyReady) {
+      countSql = `
+        SELECT COUNT(*) AS total
+        FROM b_pelayanan pl
+        INNER JOIN b_kunjungan k ON k.id = pl.kunjungan_id
+        INNER JOIN b_ms_pasien mp ON mp.id = k.pasien_id
+        ${whereSql}`;
+      countParams = params;
+    } else {
+      countSql = `SELECT COUNT(*) AS total ${baseFrom} ${whereSql}`;
+      countParams = params;
+    }
+    const [[countRow]] = await p.query(countSql, countParams);
+    total = Number(countRow.total) || 0;
+    if (isUnfiltered) {
+      cacheSlot.at = Date.now();
+      cacheSlot.total = total;
+    }
+  }
+
   const [rows] = await p.query(
     `SELECT
       pl.id AS id,
@@ -233,7 +326,7 @@ async function listSsrmeVisits({ q = '', unit = '', onlyReady = true, page = 1, 
 
   return {
     rows: normalized,
-    total: Number(countRow.total) || 0,
+    total,
     page: cleanPage,
     limit: cleanLimit,
     units: meta.units,
@@ -278,7 +371,7 @@ async function getKycStats() {
 
 /**
  * Daftar pasien unik dari master b_ms_pasien (billing_rsijs) untuk modul KYC,
- * diperkaya unit kunjungan terakhir untuk halaman aktif & difilter berdasarkan status KYC/IHS.
+ * diperkaya unit pelayanan terakhir untuk halaman aktif & difilter berdasarkan status KYC/IHS.
  */
 async function listKycPatients({ q = '', filter = 'all', page = 1, limit = 20 } = {}) {
   const p = getPool();
@@ -331,10 +424,16 @@ async function listKycPatients({ q = '', filter = 'all', page = 1, limit = 20 } 
 
   const whereSql = 'WHERE ' + where.join(' AND ');
 
-  const [[countRow]] = await p.query(
-    `SELECT COUNT(*) AS total FROM b_ms_pasien ${whereSql}`,
-    params
-  );
+  let total;
+  if (!cleanQ && filter === 'all') {
+    total = stats.total;
+  } else {
+    const [[countRow]] = await p.query(
+      `SELECT COUNT(*) AS total FROM b_ms_pasien ${whereSql}`,
+      params
+    );
+    total = Number(countRow.total) || 0;
+  }
 
   const [rows] = await p.query(
     `SELECT id, no_rm, no_ktp AS nik_pasien, nama AS pasien_nama, ihs_id AS ihs_id_pasien, tgl_act
@@ -398,7 +497,7 @@ async function listKycPatients({ q = '', filter = 'all', page = 1, limit = 20 } 
 
   return {
     rows: normalized,
-    total: Number(countRow.total) || 0,
+    total,
     page: cleanPage,
     limit: cleanLimit,
     stats,

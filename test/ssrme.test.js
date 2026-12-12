@@ -373,7 +373,7 @@ test('Modul pasien SSRME & KYC: mock DB + filter status KYC tervalidasi/belum', 
       const s = String(sql);
       if (s.includes('SELECT 1')) return [[{ 1: 1 }]];
       if (s.includes('FROM b_ms_pegawai')) {
-        return [[{ ihs_id_dokter: '10001324256', dokter_nama: 'dr. Fardian Yedasukma, Sp.M', dokter_nik: '3529010101800001' }]];
+        return [[{ id: 1, ihs_id_dokter: '10001324256', dokter_nama: 'dr. Fardian Yedasukma, Sp.M', dokter_nik: '3529010101800001' }]];
       }
       if (s.includes('FROM b_ms_unit')) {
         return [[{ id: 10, nama_unit: 'Poli Mata' }]];
