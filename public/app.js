@@ -167,7 +167,8 @@ async function checkConnections(btn = null) {
   }
 
   if (db.success && db.data && db.data.ok) {
-    setPill('dbStatusPill', true, `DB: ${db.data.host} OK`);
+    // setPill('dbStatusPill', true, `DB: ${db.data.host} OK`);
+    setPill('dbStatusPill', true, `DB: SIMRS OK`);
   } else {
     const msg = (db.data && db.data.message) || db.message || 'Terputus';
     setPill('dbStatusPill', false, `DB: ${msg}`);
