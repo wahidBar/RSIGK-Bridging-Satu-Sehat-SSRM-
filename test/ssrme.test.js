@@ -372,24 +372,30 @@ test('Modul pasien SSRME & KYC: mock DB + filter status KYC tervalidasi/belum', 
     async query(sql, params = []) {
       const s = String(sql);
       if (s.includes('SELECT 1')) return [[{ 1: 1 }]];
-      if (s.includes('GROUP BY ihs_id_dokter')) {
+      if (s.includes('FROM b_ms_pegawai')) {
         return [[{ ihs_id_dokter: '10001324256', dokter_nama: 'dr. Fardian Yedasukma, Sp.M', dokter_nik: '3529010101800001' }]];
       }
-      if (s.includes('SELECT DISTINCT TRIM(nama_unit)')) {
-        return [[{ nama_unit: 'Poli Mata' }]];
+      if (s.includes('FROM b_ms_unit')) {
+        return [[{ id: 10, nama_unit: 'Poli Mata' }]];
       }
-      if (s.includes('COUNT(DISTINCT no_rm) AS total') && s.includes('has_ihs')) {
+      if (s.includes('SUM(ihs_id REGEXP')) {
         return [[{ total: 2, has_ihs: 1 }]];
       }
-      if (s.includes('COUNT(DISTINCT no_rm) AS total')) {
+      if (s.includes('SELECT COUNT(*) AS total FROM b_ms_pasien')) {
         if (s.includes('NOT IN')) return [[{ total: mockRows.filter((r) => !params.includes(r.nik_pasien)).length }]];
         if (s.includes('IN (')) return [[{ total: mockRows.filter((r) => params.includes(r.nik_pasien)).length }]];
         return [[{ total: 2 }]];
       }
-      if (s.includes('SELECT COUNT(*) AS total FROM kunjungan_billing')) {
+      if (s.includes('SELECT pl.pasien_id')) {
+        return [[{ pasien_id: 102, nama_unit: 'Poli Mata', tgl_kunjungan: '2026-12-01' }]];
+      }
+      if (s.includes('SELECT COUNT(*) AS total') && s.includes('FROM b_pelayanan pl')) {
         return [[{ total: 1 }]];
       }
-      if (s.includes('INNER JOIN')) {
+      if (s.includes('FROM b_pelayanan pl')) {
+        return [[{ ...mockRows[0], dokter_nama: null }]];
+      }
+      if (s.includes('FROM b_ms_pasien')) {
         let filtered = mockRows;
         if (s.includes('NOT IN')) filtered = mockRows.filter((r) => !params.includes(r.nik_pasien));
         else if (s.includes('IN (')) filtered = mockRows.filter((r) => params.includes(r.nik_pasien));

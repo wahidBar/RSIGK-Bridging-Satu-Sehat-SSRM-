@@ -8,7 +8,7 @@ let pool = null;
 const META_TTL_MS = 10 * 60 * 1000;
 const STATS_TTL_MS = 60 * 1000;
 
-let metaCache = { at: 0, doctors: [], docNameByIhs: new Map(), units: [] };
+let metaCache = { at: 0, doctors: [], docNameByIhs: new Map(), docNameByNik: new Map(), units: [], unitIdsByName: new Map() };
 let statsCache = { at: 0, data: null };
 
 function getPool() {
@@ -34,7 +34,7 @@ function getPool() {
 
 function setPool(customPool) {
   pool = customPool;
-  metaCache = { at: 0, doctors: [], docNameByIhs: new Map(), units: [] };
+  metaCache = { at: 0, doctors: [], docNameByIhs: new Map(), docNameByNik: new Map(), units: [], unitIdsByName: new Map() };
   statsCache = { at: 0, data: null };
 }
 
@@ -53,71 +53,6 @@ async function pingDb() {
   }
 }
 
-async function ensureMeta() {
-  if (metaCache.at && Date.now() - metaCache.at < META_TTL_MS) return metaCache;
-  const p = getPool();
-  const [docs] = await p.query(`
-    SELECT
-      ihs_id_dokter,
-      MAX(NULLIF(TRIM(dokter_nama), '')) AS dokter_nama,
-      MAX(NULLIF(TRIM(dokter_nik), '')) AS dokter_nik
-    FROM kunjungan_billing
-    WHERE ihs_id_dokter REGEXP '^[0-9]+$'
-    GROUP BY ihs_id_dokter
-    ORDER BY dokter_nama ASC
-  `);
-  const [unitRows] = await p.query(`
-    SELECT DISTINCT TRIM(nama_unit) AS nama_unit
-    FROM kunjungan_billing
-    WHERE nama_unit IS NOT NULL AND TRIM(nama_unit) != ''
-    ORDER BY nama_unit ASC
-  `);
-
-  const docNameByIhs = new Map();
-  const docNameByNik = new Map();
-  try {
-    const [kunjDocs] = await p.query(`
-      SELECT TRIM(dokter_id) AS dokter_nik, MAX(NULLIF(TRIM(dokter_nama), '')) AS dokter_nama
-      FROM kunjungan
-      WHERE dokter_id REGEXP '^[0-9]{16}$' AND dokter_nama IS NOT NULL AND TRIM(dokter_nama) != ''
-      GROUP BY TRIM(dokter_id)
-    `);
-    for (const kd of kunjDocs) {
-      if (kd.dokter_nik && kd.dokter_nama) docNameByNik.set(String(kd.dokter_nik), String(kd.dokter_nama).trim());
-    }
-  } catch (_) {
-    /* tabel kunjungan opsional */
-  }
-
-  const doctors = [];
-  const seenNiks = new Set();
-  for (const d of docs) {
-    const nik = d.dokter_nik ? String(d.dokter_nik).trim() : '';
-    const name = (d.dokter_nama ? String(d.dokter_nama).trim() : '') || (nik && docNameByNik.get(nik)) || '';
-    if (name) docNameByIhs.set(String(d.ihs_id_dokter), name);
-    if (nik) seenNiks.add(nik);
-    doctors.push({
-      ihs_id_dokter: String(d.ihs_id_dokter),
-      dokter_nama: name || `Dokter (${d.ihs_id_dokter})`,
-      dokter_nik: nik,
-    });
-  }
-  for (const [nik, name] of docNameByNik.entries()) {
-    if (!seenNiks.has(nik)) {
-      doctors.push({ ihs_id_dokter: '', dokter_nama: name, dokter_nik: nik });
-    }
-  }
-
-  metaCache = {
-    at: Date.now(),
-    doctors,
-    docNameByIhs,
-    docNameByNik,
-    units: unitRows.map((u) => u.nama_unit).filter(Boolean),
-  };
-  return metaCache;
-}
-
 function isValidPatientIhs(v) {
   return typeof v === 'string' && /^P[0-9A-Za-z]+$/.test(v.trim());
 }
@@ -126,14 +61,78 @@ function isValidDoctorIhs(v) {
   return typeof v === 'string' && /^[0-9]+$/.test(v.trim());
 }
 
+async function ensureMeta() {
+  if (metaCache.at && Date.now() - metaCache.at < META_TTL_MS) return metaCache;
+  const p = getPool();
+
+  const [docs] = await p.query(`
+    SELECT
+      TRIM(ihs_id) AS ihs_id_dokter,
+      TRIM(nama) AS dokter_nama,
+      TRIM(nik) AS dokter_nik
+    FROM b_ms_pegawai
+    WHERE (ihs_id REGEXP '^[0-9]+$' OR nik REGEXP '^[0-9]{16}$')
+      AND nama IS NOT NULL AND TRIM(nama) != ''
+    ORDER BY nama ASC
+  `);
+
+  const [unitRows] = await p.query(`
+    SELECT id, TRIM(nama) AS nama_unit
+    FROM b_ms_unit
+    WHERE aktif = 1 AND islast = 1
+      AND nama IS NOT NULL AND TRIM(nama) NOT IN ('', '.')
+    ORDER BY nama_unit ASC
+  `);
+
+  const docNameByIhs = new Map();
+  const docNameByNik = new Map();
+  const doctors = [];
+
+  for (const d of docs) {
+    const rawIhs = d.ihs_id_dokter ? String(d.ihs_id_dokter).trim() : '';
+    const ihs = isValidDoctorIhs(rawIhs) ? rawIhs : '';
+    const nik = d.dokter_nik && /^\d{16}$/.test(String(d.dokter_nik).trim())
+      ? String(d.dokter_nik).trim()
+      : '';
+    const name = d.dokter_nama ? String(d.dokter_nama).trim() : '';
+    if (!ihs && !nik) continue;
+    if (ihs && name) docNameByIhs.set(ihs, name);
+    if (nik && name) docNameByNik.set(nik, name);
+    doctors.push({
+      ihs_id_dokter: ihs,
+      dokter_nama: name || `Dokter (${ihs || nik})`,
+      dokter_nik: nik,
+    });
+  }
+
+  const unitIdsByName = new Map();
+  for (const u of unitRows) {
+    const name = u.nama_unit ? String(u.nama_unit).trim() : '';
+    if (!name) continue;
+    if (!unitIdsByName.has(name)) unitIdsByName.set(name, []);
+    if (u.id != null) unitIdsByName.get(name).push(Number(u.id));
+  }
+
+  metaCache = {
+    at: Date.now(),
+    doctors,
+    docNameByIhs,
+    docNameByNik,
+    units: Array.from(unitIdsByName.keys()),
+    unitIdsByName,
+  };
+  return metaCache;
+}
+
 async function listDoctors() {
   const meta = await ensureMeta();
   return meta.doctors;
 }
 
 /**
- * Daftar kunjungan untuk modul SSRME.
- * Memperkaya `dokter_nama` dari cache dokter ketika baris terbaru memiliki dokter_nama NULL.
+ * Daftar kunjungan untuk modul SSRME dari billing_rsijs
+ * (JOIN b_pelayanan -> b_kunjungan -> b_ms_pasien -> b_ms_pegawai -> b_ms_unit).
+ * Nilai ihs_id yang berisi 'gagal' atau kosong disaring otomatis.
  */
 async function listSsrmeVisits({ q = '', unit = '', onlyReady = true, page = 1, limit = 20 } = {}) {
   const p = getPool();
@@ -143,49 +142,65 @@ async function listSsrmeVisits({ q = '', unit = '', onlyReady = true, page = 1, 
   const cleanLimit = Math.min(50, Math.max(5, Number(limit) || 20));
   const offset = (cleanPage - 1) * cleanLimit;
 
-  const where = ["pasien_nama IS NOT NULL AND TRIM(pasien_nama) != ''"];
+  const where = [
+    'IFNULL(k.hapus, 0) = 0',
+    'IFNULL(pl.hapus, 0) = 0',
+    "mp.nama IS NOT NULL AND TRIM(mp.nama) != ''",
+  ];
   const params = [];
 
   if (onlyReady) {
-    where.push("ihs_id_pasien LIKE 'P%' AND ihs_id_dokter REGEXP '^[0-9]+$'");
+    where.push("mp.ihs_id REGEXP '^P[0-9]+$'");
+    where.push("peg.ihs_id REGEXP '^[0-9]+$'");
   }
 
   const cleanUnit = String(unit || '').trim();
   if (cleanUnit) {
-    where.push('nama_unit = ?');
-    params.push(cleanUnit);
+    const unitIds = meta.unitIdsByName.get(cleanUnit);
+    if (unitIds && unitIds.length) {
+      where.push(`pl.unit_id IN (${unitIds.map(() => '?').join(',')})`);
+      params.push(...unitIds);
+    } else {
+      where.push('u.nama = ?');
+      params.push(cleanUnit);
+    }
   }
 
   const cleanQ = String(q || '').trim();
   if (cleanQ) {
     const like = `%${cleanQ}%`;
-    const matchedDocIds = meta.doctors
-      .filter((d) => d.dokter_nama.toLowerCase().includes(cleanQ.toLowerCase()))
-      .map((d) => d.ihs_id_dokter);
-
-    if (matchedDocIds.length > 0 && matchedDocIds.length <= 20) {
-      where.push(
-        `(no_rm LIKE ? OR pasien_nama LIKE ? OR ihs_id_pasien LIKE ? OR nik_pasien LIKE ? OR dokter_nama LIKE ? OR ihs_id_dokter IN (${matchedDocIds.map(() => '?').join(',')}))`
-      );
-      params.push(like, like, like, like, like, ...matchedDocIds);
-    } else {
-      where.push('(no_rm LIKE ? OR pasien_nama LIKE ? OR ihs_id_pasien LIKE ? OR nik_pasien LIKE ? OR dokter_nama LIKE ?)');
-      params.push(like, like, like, like, like);
-    }
+    where.push('(mp.no_rm LIKE ? OR mp.nama LIKE ? OR mp.ihs_id LIKE ? OR mp.no_ktp LIKE ? OR peg.nama LIKE ? OR peg.ihs_id LIKE ?)');
+    params.push(like, like, like, like, like, like);
   }
 
+  const baseFrom = `
+    FROM b_pelayanan pl
+    INNER JOIN b_kunjungan k ON k.id = pl.kunjungan_id
+    INNER JOIN b_ms_pasien mp ON mp.id = k.pasien_id
+    LEFT JOIN b_ms_pegawai peg ON peg.id = pl.dokter_tujuan_id
+    LEFT JOIN b_ms_unit u ON u.id = pl.unit_id
+  `;
   const whereSql = 'WHERE ' + where.join(' AND ');
 
-  const [[countRow]] = await p.query(`SELECT COUNT(*) AS total FROM kunjungan_billing ${whereSql}`, params);
+  const [[countRow]] = await p.query(`SELECT COUNT(*) AS total ${baseFrom} ${whereSql}`, params);
   const [rows] = await p.query(
     `SELECT
-      id, kunjungan_id, pelayanan_id, no_rm,
-      ihs_id_pasien, pasien_nama, nik_pasien,
-      ihs_id_dokter, dokter_nik, dokter_nama, nama_unit,
-      tgl_kunjungan, diagnosa_kode, diagnosa_nama
-    FROM kunjungan_billing
+      pl.id AS id,
+      k.id AS kunjungan_id,
+      pl.id AS pelayanan_id,
+      mp.no_rm AS no_rm,
+      mp.ihs_id AS ihs_id_pasien,
+      mp.nama AS pasien_nama,
+      mp.no_ktp AS nik_pasien,
+      peg.ihs_id AS ihs_id_dokter,
+      peg.nik AS dokter_nik,
+      peg.nama AS dokter_nama,
+      u.nama AS nama_unit,
+      COALESCE(pl.tgl, k.tgl) AS tgl_kunjungan,
+      pl.diagnosa_text AS diagnosa_text
+    ${baseFrom}
     ${whereSql}
-    ORDER BY id DESC
+    ORDER BY pl.id DESC
     LIMIT ? OFFSET ?`,
     [...params, cleanLimit, offset]
   );
@@ -208,10 +223,10 @@ async function listSsrmeVisits({ q = '', unit = '', onlyReady = true, page = 1, 
       nik_pasien: r.nik_pasien ? String(r.nik_pasien).trim() : '',
       practitioner_id: isValidDoctorIhs(did) ? did : '',
       practitioner_name: dName,
-      nama_unit: r.nama_unit || '',
+      nama_unit: r.nama_unit ? String(r.nama_unit).trim() : '',
       tgl_kunjungan: r.tgl_kunjungan || '',
-      diagnosa_kode: r.diagnosa_kode || '',
-      diagnosa_nama: r.diagnosa_nama || '',
+      diagnosa_kode: '',
+      diagnosa_nama: r.diagnosa_text ? String(r.diagnosa_text).trim() : '',
       ready,
     };
   });
@@ -237,10 +252,11 @@ async function getKycStats() {
   const p = getPool();
   const [rows] = await p.query(`
     SELECT
-      COUNT(DISTINCT no_rm) AS total,
-      COUNT(DISTINCT CASE WHEN ihs_id_pasien LIKE 'P%' THEN no_rm END) AS has_ihs
-    FROM kunjungan_billing
-    WHERE nik_pasien REGEXP '^[0-9]{16}$'
+      COUNT(*) AS total,
+      SUM(ihs_id REGEXP '^P[0-9]+$') AS has_ihs
+    FROM b_ms_pasien
+    WHERE no_ktp REGEXP '^[0-9]{16}$'
+      AND nama IS NOT NULL AND TRIM(nama) != ''
   `);
   const total = Number(rows[0].total) || 0;
   const hasIhs = Number(rows[0].has_ihs) || 0;
@@ -261,8 +277,8 @@ async function getKycStats() {
 }
 
 /**
- * Daftar pasien unik (deduplikasi per no_rm) untuk modul KYC,
- * dapat difilter berdasarkan status validasi KYC lokal maupun kepemilikan IHS ID.
+ * Daftar pasien unik dari master b_ms_pasien (billing_rsijs) untuk modul KYC,
+ * diperkaya unit kunjungan terakhir untuk halaman aktif & difilter berdasarkan status KYC/IHS.
  */
 async function listKycPatients({ q = '', filter = 'all', page = 1, limit = 20 } = {}) {
   const p = getPool();
@@ -274,22 +290,22 @@ async function listKycPatients({ q = '', filter = 'all', page = 1, limit = 20 } 
   const validatedNiks = kycStatusStore.getValidatedNiks();
   const validatedIhs = kycStatusStore.getValidatedIhsIds();
 
-  const where = ["nik_pasien REGEXP '^[0-9]{16}$'", "pasien_nama IS NOT NULL AND TRIM(pasien_nama) != ''"];
+  const where = ["no_ktp REGEXP '^[0-9]{16}$'", "nama IS NOT NULL AND TRIM(nama) != ''"];
   const params = [];
 
   if (filter === 'has_ihs') {
-    where.push("ihs_id_pasien LIKE 'P%'");
+    where.push("ihs_id REGEXP '^P[0-9]+$'");
   } else if (filter === 'no_ihs') {
-    where.push("(ihs_id_pasien IS NULL OR ihs_id_pasien NOT LIKE 'P%')");
+    where.push("(ihs_id IS NULL OR ihs_id NOT REGEXP '^P[0-9]+$')");
   } else if (filter === 'validated') {
     const conds = [];
     const onlyNiks = validatedNiks.filter((v) => /^\d{16}$/.test(v));
     if (onlyNiks.length) {
-      conds.push(`nik_pasien IN (${onlyNiks.map(() => '?').join(',')})`);
+      conds.push(`no_ktp IN (${onlyNiks.map(() => '?').join(',')})`);
       params.push(...onlyNiks);
     }
     if (validatedIhs.length) {
-      conds.push(`ihs_id_pasien IN (${validatedIhs.map(() => '?').join(',')})`);
+      conds.push(`ihs_id IN (${validatedIhs.map(() => '?').join(',')})`);
       params.push(...validatedIhs);
     }
     if (!conds.length) return { rows: [], total: 0, page: cleanPage, limit: cleanLimit, stats };
@@ -297,11 +313,11 @@ async function listKycPatients({ q = '', filter = 'all', page = 1, limit = 20 } 
   } else if (filter === 'unvalidated') {
     const onlyNiks = validatedNiks.filter((v) => /^\d{16}$/.test(v));
     if (onlyNiks.length) {
-      where.push(`nik_pasien NOT IN (${onlyNiks.map(() => '?').join(',')})`);
+      where.push(`no_ktp NOT IN (${onlyNiks.map(() => '?').join(',')})`);
       params.push(...onlyNiks);
     }
     if (validatedIhs.length) {
-      where.push(`(ihs_id_pasien IS NULL OR ihs_id_pasien NOT IN (${validatedIhs.map(() => '?').join(',')}))`);
+      where.push(`(ihs_id IS NULL OR ihs_id NOT IN (${validatedIhs.map(() => '?').join(',')}))`);
       params.push(...validatedIhs);
     }
   }
@@ -309,37 +325,60 @@ async function listKycPatients({ q = '', filter = 'all', page = 1, limit = 20 } 
   const cleanQ = String(q || '').trim();
   if (cleanQ) {
     const like = `%${cleanQ}%`;
-    where.push('(no_rm LIKE ? OR pasien_nama LIKE ? OR nik_pasien LIKE ? OR ihs_id_pasien LIKE ?)');
+    where.push('(no_rm LIKE ? OR nama LIKE ? OR no_ktp LIKE ? OR ihs_id LIKE ?)');
     params.push(like, like, like, like);
   }
 
   const whereSql = 'WHERE ' + where.join(' AND ');
 
   const [[countRow]] = await p.query(
-    `SELECT COUNT(DISTINCT no_rm) AS total FROM kunjungan_billing ${whereSql}`,
+    `SELECT COUNT(*) AS total FROM b_ms_pasien ${whereSql}`,
     params
   );
 
   const [rows] = await p.query(
-    `SELECT kb.id, kb.no_rm, kb.nik_pasien, kb.pasien_nama, kb.ihs_id_pasien, kb.nama_unit, kb.tgl_kunjungan
-     FROM kunjungan_billing kb
-     INNER JOIN (
-       SELECT no_rm, MAX(id) AS max_id
-       FROM kunjungan_billing
-       ${whereSql}
-       GROUP BY no_rm
-       ORDER BY max_id DESC
-       LIMIT ? OFFSET ?
-     ) t ON kb.id = t.max_id
-     ORDER BY kb.id DESC`,
+    `SELECT id, no_rm, no_ktp AS nik_pasien, nama AS pasien_nama, ihs_id AS ihs_id_pasien, tgl_act
+     FROM b_ms_pasien
+     ${whereSql}
+     ORDER BY id DESC
+     LIMIT ? OFFSET ?`,
     [...params, cleanLimit, offset]
   );
+
+  // Enrich unit pelayanan terakhir untuk 15 pasien di halaman aktif saja
+  const lastVisitByPatient = new Map();
+  const patientIds = rows.map((r) => r.id).filter(Boolean);
+  if (patientIds.length) {
+    try {
+      const [visitRows] = await p.query(
+        `SELECT pl.pasien_id, u.nama AS nama_unit, pl.tgl AS tgl_kunjungan
+         FROM b_pelayanan pl
+         INNER JOIN (
+           SELECT pasien_id, MAX(id) AS max_id
+           FROM b_pelayanan
+           WHERE pasien_id IN (${patientIds.map(() => '?').join(',')})
+           GROUP BY pasien_id
+         ) t ON pl.id = t.max_id
+         LEFT JOIN b_ms_unit u ON u.id = pl.unit_id`,
+        patientIds
+      );
+      for (const v of visitRows) {
+        lastVisitByPatient.set(Number(v.pasien_id), {
+          nama_unit: v.nama_unit ? String(v.nama_unit).trim() : '',
+          tgl_kunjungan: v.tgl_kunjungan || '',
+        });
+      }
+    } catch (_) {
+      /* opsional: tabel kunjungan/unit */
+    }
+  }
 
   const normalized = rows.map((r) => {
     const nik = String(r.nik_pasien || '').trim();
     const pid = r.ihs_id_pasien ? String(r.ihs_id_pasien).trim() : '';
     const hasIhs = isValidPatientIhs(pid);
     const localKyc = kycStatusStore.getStatus(nik, hasIhs ? pid : '');
+    const lastVisit = lastVisitByPatient.get(Number(r.id));
 
     return {
       id: r.id,
@@ -352,8 +391,8 @@ async function listKycPatients({ q = '', filter = 'all', page = 1, limit = 20 } 
       kyc_validated_at: localKyc ? localKyc.validated_at : null,
       kyc_source: localKyc ? localKyc.source : null,
       kyc_agent_name: localKyc ? localKyc.agent_name : null,
-      nama_unit: r.nama_unit || '',
-      tgl_kunjungan: r.tgl_kunjungan || '',
+      nama_unit: (lastVisit && lastVisit.nama_unit) || '',
+      tgl_kunjungan: (lastVisit && lastVisit.tgl_kunjungan) || r.tgl_act || '',
     };
   });
 
