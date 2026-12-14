@@ -10,19 +10,13 @@
       <stop offset="50%" stop-color="#00A896"/>
       <stop offset="100%" stop-color="#C4D600"/>
     </linearGradient>
-    <mask id="rsiGMask">
-      <rect x="0" y="0" width="110" height="106" fill="white"/>
-      <!-- Stylized G cutout matching RSI Garam Kalianget mark -->
-      <path d="M55 43 A19 19 0 1 0 58 67 L58 55 L42 55" stroke="black" stroke-width="7.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-    </mask>
   </defs>
 
-  <!-- Left: RSI Garam Kalianget Cross (Green outer accent + Red Cross with G cutout) -->
-  <g mask="url(#rsiGMask)">
-    <!-- Green corner triangles -->
-    <!-- <path d="M16 33 H34 V95 H16 C12 95 9 92 9 88 V40 C9 36 12 33 16 33 Z" fill="#15803D"/> -->
-    <rect x="33" y="8" width="32" height="87" rx="5" fill="#E11D2E"/>
-    <rect x="13" y="33" width="76" height="36" rx="5" fill="#E11D2E"/>
+  <!-- Left: RSI Garam Kalianget Cross (Green corner accents + Red Cross with G cutout) -->
+  <g>
+    <path d="M 2.61 35.41 L 2.61 50.65 C 7.51 43.30, 15.09 36.81, 23.86 35.41 Z" fill="#0E9046"/>
+    <path d="M 61.28 75.91 L 61.28 93.00 L 49.43 93.00 C 55.03 88.65, 59.74 82.62, 61.28 75.91 Z" fill="#0E9046"/>
+    <path d="M 30.33 8.00 L 30.33 34.95 C 40.66 35.10, 49.51 38.58, 56.66 46.19 L 51.12 52.04 C 43.90 45.81, 34.33 41.72, 24.63 44.34 C 15.19 46.39, 6.85 55.66, 7.85 65.90 L 30.49 65.90 L 30.49 89.00 C 40.58 89.87, 50.65 84.15, 52.66 74.21 L 37.88 74.21 L 37.88 65.59 L 89.00 65.59 L 89.00 35.87 L 61.13 35.87 L 61.13 8.00 Z" fill="#D7262C"/>
   </g>
 
   <!-- Center: Bridging DNA / Circuit Connector -->
