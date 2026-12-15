@@ -104,6 +104,11 @@ const config = {
     password: env.DB_PASSWORD || '',
     database: (env.DB_NAME || '').trim(),
   },
+  sso: {
+    secret: (env.SATU_SEHAT_SSO_SECRET || '').trim(),
+    sessionSecret: (env.SESSION_SECRET || '').trim(),
+    redisUrl: (env.REDIS_URL || '').trim(),
+  },
 };
 
 function isDbConfigured() {
@@ -136,6 +141,12 @@ function validate() {
 
   if (!config.apiKey || config.apiKey === 'ganti-dengan-random-panjang') errors.push('APP_API_KEY belum diisi');
   if (isProd && config.apiKey.length < 24) errors.push('APP_API_KEY minimal 24 karakter di production');
+  if (config.sso.secret) {
+    if (config.sso.secret.length < 32) errors.push('SATU_SEHAT_SSO_SECRET minimal 32 karakter');
+    if (!config.sso.redisUrl) errors.push('REDIS_URL wajib diisi saat SSO SATUSEHAT diaktifkan');
+    if (config.sso.sessionSecret.length < 32) errors.push('SESSION_SECRET minimal 32 karakter saat SSO SATUSEHAT diaktifkan');
+    if (config.sso.secret === config.sso.sessionSecret) errors.push('SESSION_SECRET harus berbeda dari SATU_SEHAT_SSO_SECRET');
+  }
   return errors;
 }
 

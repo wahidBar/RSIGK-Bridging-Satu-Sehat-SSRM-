@@ -111,6 +111,20 @@ Urutan uji: Generate URL (form validasi/iframe + token sesi) lalu Challenge Code
 - Pasang di belakang HTTPS (reverse proxy) — wajib sesuai juknis. Batasi akses jaringan ke aplikasi ini hanya dari server SIMRS.
 - Test UI (`/`) otomatis mati di production.
 
+### Login SSO untuk UI
+UI dan endpoint internal `/ui-api/*` hanya dapat diakses setelah login SSO. `POST /auth/sso` menerima form-urlencoded `sso_token` dari PHP, memverifikasi JWT HS256 (issuer `billing2`, audience `satu-sehat`, usia maksimal 60 detik), lalu membuat session baru. `jti` disimpan sekali pakai di Redis selama 120 detik. Session dan pencatatan `jti` menggunakan Redis; tidak ada fallback ke MemoryStore.
+
+Atur environment variable di Express:
+```bash
+SATU_SEHAT_SSO_SECRET=<nilai-rahasia-acak-minimal-32-karakter-yang-sama-dengan-PHP>
+SESSION_SECRET=<rahasia-session-acak-lain-minimal-32-karakter>
+REDIS_URL=redis://localhost:6379
+```
+Gunakan `rediss://` untuk koneksi Redis TLS bila sesuai deployment. Jangan commit nilai rahasia. Jika rahasia SSO diaktifkan, server menolak konfigurasi yang tidak memiliki Redis atau `SESSION_SECRET` terpisah. Cookie session memakai `httpOnly`, `sameSite=lax`, dan `secure` otomatis di production; production wajib diakses melalui HTTPS.
+UI memang mati secara default di production; jika UI ini memang akan dipakai, aktifkan `ENABLE_TEST_UI=true` secara eksplisit. UI tetap mensyaratkan SSO dan session Redis.
+
+Route API integrasi `/api/*` tetap memakai autentikasi `X-API-Key` yang sudah ada dan tidak dialihkan ke session browser. `/health` tetap publik.
+
 ## Catatan implementasi (verifikasi dengan Postman Collection resmi `s.kemkes.go.id/postmanssrme`)
 1. Juknis hanya menyebut `type_medical_summary: "EMERGENCY"` pada CHLink; field form emergency (alasan, pengantar/wali) di app ini dicatat di audit lokal, tidak dikirim ke SATUSEHAT.
 2. Prasyarat SIP dokter aktif & data kunjungan real-time divalidasi oleh SATUSEHAT, bukan oleh app ini.

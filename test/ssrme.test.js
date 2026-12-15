@@ -5,6 +5,9 @@ process.env.SATUSEHAT_ENV = 'sandbox';
 process.env.ALLOW_ENV_OVERRIDE = 'true';
 process.env.ENABLE_TEST_UI = 'true';
 process.env.AUDIT_DISABLED = 'true';
+process.env.SATU_SEHAT_SSO_SECRET = 'test-sso-secret-with-at-least-32-characters';
+process.env.SESSION_SECRET = 'test-session-secret-with-at-least-32-characters';
+process.env.REDIS_URL = 'redis://127.0.0.1:6379';
 for (const e of ['SANDBOX', 'PRODUCTION']) {
   process.env[`SS_${e}_CLIENT_ID`] = `cid-${e}`;
   process.env[`SS_${e}_CLIENT_SECRET`] = `sec-${e}`;
@@ -18,6 +21,8 @@ process.env.SS_PRODUCTION_KYC_PUBLIC_KEY = platform.publicKeyPem;
 
 const test = require('node:test');
 const assert = require('node:assert');
+const session = require('express-session');
+const jwt = require('jsonwebtoken');
 const { createApp } = require('../src/app');
 const tokens = require('../src/services/tokenService');
 const kycService = require('../src/services/kycService');
@@ -122,7 +127,20 @@ global.fetch = async (url, opts = {}) => {
 
 const body = { patient_id: 'P1', patient_name: 'Tn. A', practitioner_id: '1000', practitioner_name: 'dr. B' };
 let server, base;
-test.before(async () => { server = createApp().listen(0); base = `http://127.0.0.1:${server.address().port}/api/ssrme`; });
+let uiSessionCookie;
+const usedSsoJtis = new Set();
+const redisClient = {
+  async set(key, _value, options) {
+    assert.deepEqual(options, { NX: true, EX: 120 });
+    if (usedSsoJtis.has(key)) return null;
+    usedSsoJtis.add(key);
+    return 'OK';
+  },
+};
+test.before(async () => {
+  server = createApp({ redisClient, sessionStore: new session.MemoryStore() }).listen(0);
+  base = `http://127.0.0.1:${server.address().port}/api/ssrme`;
+});
 test.after(() => server.close());
 test.beforeEach(() => {
   calls = [];
@@ -140,8 +158,74 @@ test.beforeEach(() => {
 });
 
 const kycBase = () => base.replace('/api/ssrme', '/api/kyc');
+const appBase = () => base.replace('/api/ssrme', '');
 const post = (path, b, h = {}) => realFetch((path.startsWith('/kyc') ? kycBase() + path.slice(4) : base + path), {
   method: 'POST', headers: { 'Content-Type': 'application/json', 'X-API-Key': process.env.APP_API_KEY, ...h }, body: JSON.stringify(b),
+});
+const uiRequest = (url, opts = {}) => realFetch(url, {
+  ...opts,
+  headers: { ...(opts.headers || {}), ...(uiSessionCookie ? { Cookie: uiSessionCookie } : {}) },
+});
+
+test('SSO memvalidasi JWT, memakai jti sekali, dan mengunci UI tanpa session', async () => {
+  const direct = await realFetch(appBase() + '/');
+  assert.equal(direct.status, 401);
+
+  const token = jwt.sign(
+    { username: 'operator-simrs' },
+    process.env.SATU_SEHAT_SSO_SECRET,
+    {
+      subject: 'user-123',
+      jwtid: 'sso-test-jti',
+      issuer: 'billing2',
+      audience: 'satu-sehat',
+      expiresIn: '60s',
+    },
+  );
+  const response = await realFetch(appBase() + '/auth/sso', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ sso_token: token }),
+    redirect: 'manual',
+  });
+  assert.equal(response.status, 303);
+  const cookie = response.headers.get('set-cookie').split(';', 1)[0];
+  uiSessionCookie = cookie;
+  assert.equal((await realFetch(appBase() + '/', { headers: { Cookie: cookie } })).status, 200);
+
+  const replay = await realFetch(appBase() + '/auth/sso', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ sso_token: token }),
+  });
+  assert.equal(replay.status, 401);
+});
+
+test('SSO menolak signature yang salah', async () => {
+  const token = jwt.sign({ username: 'operator-simrs' }, 'wrong-secret', {
+    subject: 'user-123',
+    jwtid: 'sso-invalid-signature',
+    issuer: 'billing2',
+    audience: 'satu-sehat',
+    expiresIn: '60s',
+  });
+  const response = await realFetch(appBase() + '/auth/sso', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ sso_token: token }),
+  });
+  assert.equal(response.status, 401);
+});
+
+test('UI dan endpoint SSO ditutup jika session store tidak tersedia', async () => {
+  const appWithoutStore = createApp().listen(0);
+  const url = `http://127.0.0.1:${appWithoutStore.address().port}`;
+  try {
+    assert.equal((await realFetch(`${url}/`)).status, 503);
+    assert.equal((await realFetch(`${url}/auth/sso`, { method: 'POST' })).status, 503);
+  } finally {
+    await new Promise((resolve) => appWithoutStore.close(resolve));
+  }
 });
 
 test('tanpa API key -> 401', async () => {
@@ -338,11 +422,11 @@ test('KYC: detail data.error dari SATUSEHAT ikut diteruskan', async () => {
   assert.match((await r.json()).message, /missing begin tag/);
 });
 
-test('/api/patients tanpa API key -> 401, /ui-api tanpa API key -> 200 (pakai key dari .env)', async () => {
+test('/api/patients tetap memakai API key, /ui-api memerlukan session SSO', async () => {
   const rApi = await realFetch(base.replace('/api/ssrme', '/api/patients/status'));
   assert.equal(rApi.status, 401);
 
-  const rUi = await realFetch(base.replace('/api/ssrme', '/ui-api/ssrme/config'));
+  const rUi = await uiRequest(base.replace('/api/ssrme', '/ui-api/ssrme/config'));
   assert.equal(rUi.status, 200);
   const cfg = await rUi.json();
   assert.equal(cfg.success, true);
@@ -407,31 +491,31 @@ test('Modul pasien SSRME & KYC: mock DB + filter status KYC tervalidasi/belum', 
 
   const uiBase = base.replace('/api/ssrme', '/ui-api/patients');
   // SSRME list enriches missing dokter_nama from cache
-  const rSsrme = await (await realFetch(`${uiBase}/ssrme`)).json();
+  const rSsrme = await (await uiRequest(`${uiBase}/ssrme`)).json();
   assert.equal(rSsrme.success, true);
   assert.equal(rSsrme.data.rows[0].practitioner_name, 'dr. Fardian Yedasukma, Sp.M');
   assert.equal(rSsrme.data.rows[0].ready, true);
 
   // Mark 1 patient validated via API
-  const rMark = await realFetch(`${uiBase}/kyc-status`, {
+  const rMark = await uiRequest(`${uiBase}/kyc-status`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ nik: '3529011310000001', no_rm: '080285', name: 'ISMIYANTI. NY', validated: true }),
   });
   assert.equal(rMark.status, 200);
 
-  const rVal = await (await realFetch(`${uiBase}/kyc?filter=validated`)).json();
+  const rVal = await (await uiRequest(`${uiBase}/kyc?filter=validated`)).json();
   assert.equal(rVal.data.rows.length, 1);
   assert.equal(rVal.data.rows[0].nik, '3529011310000001');
   assert.equal(rVal.data.rows[0].kyc_validated, true);
 
-  const rUnval = await (await realFetch(`${uiBase}/kyc?filter=unvalidated`)).json();
+  const rUnval = await (await uiRequest(`${uiBase}/kyc?filter=unvalidated`)).json();
   assert.equal(rUnval.data.rows.length, 1);
   assert.equal(rUnval.data.rows[0].nik, '3529011310000002');
   assert.equal(rUnval.data.rows[0].kyc_validated, false);
 
   // Sync IHS via FHIR Patient lookup
-  const rSync = await realFetch(`${uiBase}/sync-ihs`, {
+  const rSync = await uiRequest(`${uiBase}/sync-ihs`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ niks: ['3529011310000002', '3529011310000099'] }),
@@ -458,7 +542,7 @@ test('Modul pasien SSRME & KYC: mock DB + filter status KYC tervalidasi/belum', 
   assert.equal(kycStatusStore.getStatus('', 'P01521788033').env, 'production');
 
   // Unmark by NIK + IHS clears entry originally recorded by IHS key
-  const rUnmark = await realFetch(`${uiBase}/kyc-status`, {
+  const rUnmark = await uiRequest(`${uiBase}/kyc-status`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ nik: '3529011310000001', ihs_number: 'P01521788033', validated: false }),
