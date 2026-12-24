@@ -1,1 +1,52 @@
-{}
+{
+  "3529011310000002": {
+    "nik": "3529011310000002",
+    "no_rm": "100461",
+    "name": "RASYIQAL FIKRI. SDR",
+    "ihs_number": "P01196492699",
+    "agent_name": "",
+    "source": "manual",
+    "env": "production",
+    "validated_at": "2026-12-17T23:33:34.235Z"
+  },
+  "3529022204000005": {
+    "nik": "3529022204000005",
+    "no_rm": "122898",
+    "name": "YOSI BAGUS SADAR RASULI. SDR",
+    "ihs_number": "P01520478414",
+    "agent_name": "Dewi Nor Aqidah, S. Gz",
+    "source": "manual",
+    "env": "production",
+    "validated_at": "2026-12-23T08:20:29.421Z"
+  },
+  "3529015201000003": {
+    "nik": "3529015201000003",
+    "no_rm": "077132",
+    "name": "LIVIA NURI SYAFITRI.NN",
+    "ihs_number": "P01507269239",
+    "agent_name": "Dewi Nor Aqidah, S. Gz",
+    "source": "manual",
+    "env": "production",
+    "validated_at": "2026-12-23T08:20:52.903Z"
+  },
+  "3529190604831154": {
+    "nik": "3529190604831154",
+    "no_rm": "000112",
+    "name": "MOH. NUR SYAIFUL ANAM. TN",
+    "ihs_number": "P00867337813",
+    "agent_name": "Dewi Nor Aqidah, S. Gz",
+    "source": "manual",
+    "env": "production",
+    "validated_at": "2026-12-23T08:31:05.947Z"
+  },
+  "3529072102020003": {
+    "nik": "3529072102020003",
+    "no_rm": "122925",
+    "name": "MOH. NUR WAHID. SDR",
+    "ihs_number": "P00983497558",
+    "agent_name": "dr. Budi Herlambang",
+    "source": "manual",
+    "env": "production",
+    "validated_at": "2026-12-24T02:58:36.939Z"
+  }
+}

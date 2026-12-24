@@ -2,12 +2,15 @@
 process.env.NODE_ENV = 'test';
 process.env.APP_API_KEY = 'test-api-key-test-api-key-1234';
 process.env.SATUSEHAT_ENV = 'sandbox';
+process.env.ENABLE_SSRME = 'true';
 process.env.ALLOW_ENV_OVERRIDE = 'true';
 process.env.ENABLE_TEST_UI = 'true';
 process.env.AUDIT_DISABLED = 'true';
 process.env.SATU_SEHAT_SSO_SECRET = 'test-sso-secret-with-at-least-32-characters';
 process.env.SESSION_SECRET = 'test-session-secret-with-at-least-32-characters';
 process.env.REDIS_URL = 'redis://127.0.0.1:6379';
+process.env.SSO_LOGOUT_RETURN_URL = 'http://sobat.rs/rsig/billing/logout_proc.php';
+process.env.SSO_LOGOUT_FALLBACK_URL = 'http://192.168.0.150/rsig/billing/logout_proc.php';
 for (const e of ['SANDBOX', 'PRODUCTION']) {
   process.env[`SS_${e}_CLIENT_ID`] = `cid-${e}`;
   process.env[`SS_${e}_CLIENT_SECRET`] = `sec-${e}`;
@@ -21,6 +24,7 @@ process.env.SS_PRODUCTION_KYC_PUBLIC_KEY = platform.publicKeyPem;
 
 const test = require('node:test');
 const assert = require('node:assert');
+const http = require('node:http');
 const session = require('express-session');
 const jwt = require('jsonwebtoken');
 const { createApp } = require('../src/app');
@@ -29,7 +33,7 @@ const kycService = require('../src/services/kycService');
 const dbService = require('../src/services/dbService');
 const kycStatusStore = require('../src/services/kycStatusStore');
 const fhirService = require('../src/services/fhirService');
-const { DEFAULT_KYC_PUBLIC_KEYS } = require('../src/config');
+const { config, DEFAULT_KYC_PUBLIC_KEYS } = require('../src/config');
 
 const realFetch = global.fetch;
 let calls = [];
@@ -168,8 +172,16 @@ const uiRequest = (url, opts = {}) => realFetch(url, {
 });
 
 test('SSO memvalidasi JWT, memakai jti sekali, dan mengunci UI tanpa session', async () => {
-  const direct = await realFetch(appBase() + '/');
-  assert.equal(direct.status, 401);
+  const direct = await realFetch(appBase() + '/', {
+    headers: { Accept: 'text/html' },
+    redirect: 'manual',
+  });
+  assert.equal(direct.status, 303);
+  assert.equal(direct.headers.get('location'), '/auth/logout');
+
+  const uiApi = await realFetch(appBase() + '/ui-api/config', { redirect: 'manual' });
+  assert.equal(uiApi.status, 401);
+  assert.equal(uiApi.headers.get('location'), '/auth/logout');
 
   const token = jwt.sign(
     { username: 'operator-simrs' },
@@ -189,9 +201,14 @@ test('SSO memvalidasi JWT, memakai jti sekali, dan mengunci UI tanpa session', a
     redirect: 'manual',
   });
   assert.equal(response.status, 303);
-  const cookie = response.headers.get('set-cookie').split(';', 1)[0];
+  const setCookie = response.headers.get('set-cookie');
+  const expiresAt = Date.parse(setCookie.match(/Expires=([^;]+)/i)[1]);
+  assert.ok(expiresAt - Date.now() > 29 * 60 * 1000);
+  assert.ok(expiresAt - Date.now() <= 30 * 60 * 1000);
+  const cookie = setCookie.split(';', 1)[0];
   uiSessionCookie = cookie;
-  assert.equal((await realFetch(appBase() + '/', { headers: { Cookie: cookie } })).status, 200);
+  const uiPage = await realFetch(appBase() + '/', { headers: { Cookie: cookie } });
+  assert.equal(uiPage.status, 200);
 
   const replay = await realFetch(appBase() + '/auth/sso', {
     method: 'POST',
@@ -223,8 +240,41 @@ test('UI dan endpoint SSO ditutup jika session store tidak tersedia', async () =
   try {
     assert.equal((await realFetch(`${url}/`)).status, 503);
     assert.equal((await realFetch(`${url}/auth/sso`, { method: 'POST' })).status, 503);
+    assert.equal((await realFetch(`${url}/auth/logout`)).status, 503);
   } finally {
     await new Promise((resolve) => appWithoutStore.close(resolve));
+  }
+});
+
+test('SSRME bisa dinonaktifkan tanpa menonaktifkan endpoint KYC', async () => {
+  const previous = config.enableSsrme;
+  config.enableSsrme = false;
+  const app = createApp().listen(0);
+  const url = `http://127.0.0.1:${app.address().port}`;
+  const headers = { 'X-API-Key': process.env.APP_API_KEY, 'Content-Type': 'application/json' };
+  try {
+    const uiConfig = await uiRequest(appBase() + '/ui-api/config');
+    assert.equal(uiConfig.status, 200);
+    assert.equal((await uiConfig.json()).ssrme_enabled, false);
+    assert.equal((await uiRequest(appBase() + '/ui-api/ssrme/ping')).status, 503);
+    assert.equal((await uiRequest(appBase() + '/ui-api/patients/ssrme')).status, 503);
+
+    const ssrme = await realFetch(`${url}/api/ssrme/ping`, { headers });
+    assert.equal(ssrme.status, 503);
+    assert.equal((await ssrme.json()).message, 'Modul SSRME sedang dinonaktifkan sementara');
+
+    const visits = await realFetch(`${url}/api/patients/ssrme`, { headers });
+    assert.equal(visits.status, 503);
+
+    const kyc = await realFetch(`${url}/api/kyc/generate-url`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({}),
+    });
+    assert.equal(kyc.status, 400);
+  } finally {
+    config.enableSsrme = previous;
+    await new Promise((resolve) => app.close(resolve));
   }
 });
 
@@ -514,6 +564,14 @@ test('Modul pasien SSRME & KYC: mock DB + filter status KYC tervalidasi/belum', 
   assert.equal(rUnval.data.rows[0].nik, '3529011310000002');
   assert.equal(rUnval.data.rows[0].kyc_validated, false);
 
+  const rSyncTooLarge = await uiRequest(`${uiBase}/sync-ihs`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ niks: Array.from({ length: 101 }, (_, i) => String(i).padStart(16, '0')) }),
+  });
+  assert.equal(rSyncTooLarge.status, 400);
+  assert.equal((await rSyncTooLarge.json()).message, 'Maksimal 100 NIK per permintaan sinkronisasi');
+
   // Sync IHS via FHIR Patient lookup
   const rSync = await uiRequest(`${uiBase}/sync-ihs`, {
     method: 'POST',
@@ -549,4 +607,89 @@ test('Modul pasien SSRME & KYC: mock DB + filter status KYC tervalidasi/belum', 
   });
   assert.equal(rUnmark.status, 200);
   assert.equal(kycStatusStore.getStatus('3529011310000001', 'P01521788033'), null);
+});
+
+test('logout SSO menghapus session dan mengarahkan ke host utama dengan fallback IP', async () => {
+  const previousPrimary = config.sso.logoutReturnUrl;
+  const previousFallback = config.sso.logoutFallbackUrl;
+  const primaryServer = http.createServer((_req, res) => res.end('ok')).listen(0);
+  const fallbackServer = http.createServer((_req, res) => res.end('ok')).listen(0);
+  const primaryUrl = `http://127.0.0.1:${primaryServer.address().port}/rsig/billing/logout_proc.php`;
+  const fallbackUrl = `http://127.0.0.1:${fallbackServer.address().port}/rsig/billing/logout_proc.php`;
+  const closeServer = (server) => new Promise((resolve) => {
+    if (!server.listening) return resolve();
+    server.close(resolve);
+  });
+
+  try {
+    config.sso.logoutReturnUrl = primaryUrl;
+    config.sso.logoutFallbackUrl = fallbackUrl;
+    const response = await realFetch(appBase() + '/auth/logout?return=https://attacker.example/', {
+      headers: { Cookie: uiSessionCookie },
+      redirect: 'manual',
+    });
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get('location'), primaryUrl);
+    assert.match(response.headers.get('set-cookie'), /^satu_sehat\.sid=;/);
+
+    await closeServer(primaryServer);
+    const fallbackResponse = await realFetch(appBase() + '/auth/logout', { redirect: 'manual' });
+    assert.equal(fallbackResponse.status, 303);
+    assert.equal(fallbackResponse.headers.get('location'), fallbackUrl);
+
+    const staleSession = await realFetch(appBase() + '/', {
+      headers: { Cookie: uiSessionCookie, Accept: 'text/html' },
+      redirect: 'manual',
+    });
+    assert.equal(staleSession.status, 303);
+    assert.equal(staleSession.headers.get('location'), '/auth/logout');
+    uiSessionCookie = null;
+  } finally {
+    config.sso.logoutReturnUrl = previousPrimary;
+    config.sso.logoutFallbackUrl = previousFallback;
+    await Promise.all([closeServer(primaryServer), closeServer(fallbackServer)]);
+  }
+});
+
+test('rate limit API eksternal tidak memblokir UI internal atau logout', async () => {
+  const appWithIsolatedLimiters = createApp({
+    redisClient: {
+      async set() { return 'OK'; },
+    },
+    sessionStore: new session.MemoryStore(),
+  }).listen(0);
+  const url = `http://127.0.0.1:${appWithIsolatedLimiters.address().port}`;
+
+  try {
+    let apiWasLimited = false;
+    for (let i = 0; i < 245; i += 1) {
+      const response = await realFetch(`${url}/api/no-such-route`);
+      if (response.status === 429) apiWasLimited = true;
+    }
+    assert.equal(apiWasLimited, true);
+
+    const token = jwt.sign({ username: 'operator-simrs' }, process.env.SATU_SEHAT_SSO_SECRET, {
+      subject: 'user-isolated-limiter',
+      jwtid: 'sso-isolated-limiter',
+      issuer: 'billing2',
+      audience: 'satu-sehat',
+      expiresIn: '60s',
+    });
+    const login = await realFetch(`${url}/auth/sso`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ sso_token: token }),
+      redirect: 'manual',
+    });
+    assert.equal(login.status, 303);
+    const cookie = login.headers.get('set-cookie').split(';', 1)[0];
+
+    const uiConfig = await realFetch(`${url}/ui-api/config`, { headers: { Cookie: cookie } });
+    assert.equal(uiConfig.status, 200);
+
+    const logout = await realFetch(`${url}/auth/logout`, { redirect: 'manual' });
+    assert.equal(logout.status, 303);
+  } finally {
+    await new Promise((resolve) => appWithIsolatedLimiters.close(resolve));
+  }
 });

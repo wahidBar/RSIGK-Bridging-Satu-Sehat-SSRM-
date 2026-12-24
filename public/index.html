@@ -50,34 +50,14 @@
                 <span class="dot"></span> DB: Memeriksa...
               </span>
             </div>
-
             <div class="env-control">
-              <label for="env" class="sr-only">Environment</label>
-              <select id="env" aria-label="Environment SATUSEHAT" disabled>
-                <option value="production" selected>Production</option>
-              </select>
-              <button
-                id="btnPing"
-                type="button"
+              <a
+                href="/auth/logout"
                 class="btn btn-ghost btn-sm"
-                title="Tes koneksi ke SATUSEHAT & Database"
+                title="Keluar dari aplikasi"
               >
-                <svg
-                  class="ico"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M16.5 10a6.5 6.5 0 1 1-1.9-4.6M16.5 3.5v3.2h-3.2"
-                    stroke="currentColor"
-                    stroke-width="1.8"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                  />
-                </svg>
-                Cek Koneksi
-              </button>
+                Keluar
+              </a>
             </div>
           </div>
         </div>
@@ -87,9 +67,10 @@
           <div class="nav-tabs-inner">
             <button
               type="button"
-              class="tab-btn active"
+              class="tab-btn"
               data-tab="ssrme"
               id="tabBtnSsrme"
+              hidden
             >
               <svg
                 class="ico"
@@ -113,7 +94,7 @@
               <span>Modul SSRME</span>
               <span class="tab-desc">Akses Rekam Medis</span>
             </button>
-            <button type="button" class="tab-btn" data-tab="kyc" id="tabBtnKyc">
+            <button type="button" class="tab-btn active" data-tab="kyc" id="tabBtnKyc">
               <svg
                 class="ico"
                 viewBox="0 0 20 20"
@@ -145,9 +126,8 @@
         <!-- ========================================================= -->
         <!-- TAB 1: MODUL SSRME                                        -->
         <!-- ========================================================= -->
-        <section id="panelSsrme" class="tab-panel">
+        <section id="panelSsrme" class="tab-panel" hidden>
           <div class="workspace-grid">
-            <!-- Kiri: Daftar Pasien & Kunjungan -->
             <div class="card card-table">
               <div class="card-head">
                 <div>
@@ -302,7 +282,6 @@
               </div>
             </div>
 
-            <!-- Kanan: Form Akses SSRME -->
             <div class="side-stack">
               <div class="card card-accent">
                 <div class="card-head">
@@ -511,7 +490,7 @@
                 </div>
               </div>
 
-              <!-- Hasil SSRME -->
+
               <div id="resultSsrme" class="card result-card" hidden>
                 <div class="card-head">
                   <h3>Hasil Akses SSRME</h3>
@@ -533,7 +512,7 @@
         <!-- ========================================================= -->
         <!-- TAB 2: MODUL KYC                                          -->
         <!-- ========================================================= -->
-        <section id="panelKyc" class="tab-panel" hidden>
+        <section id="panelKyc" class="tab-panel">
           <!-- Kartu Ringkasan KYC -->
           <div class="stats-grid" id="kycStatsGrid">
             <button

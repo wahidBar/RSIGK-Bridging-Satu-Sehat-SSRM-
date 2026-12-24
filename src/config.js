@@ -47,6 +47,15 @@ const ENDPOINTS = {
 const env = process.env;
 const isProd = env.NODE_ENV === 'production';
 
+function booleanSetting(name, defaultValue) {
+  const raw = env[name];
+  if (raw === undefined || raw === null || raw.trim() === '') return defaultValue;
+  const normalized = raw.trim().toLowerCase();
+  if (normalized === 'true' || normalized === '1' || normalized === 'yes' || normalized === 'on') return true;
+  if (normalized === 'false' || normalized === '0' || normalized === 'no' || normalized === 'off') return false;
+  return defaultValue;
+}
+
 function loadKycKey(p, envName) {
   let pem = env[p + 'KYC_PUBLIC_KEY'];
   const file = env[p + 'KYC_PUBLIC_KEY_FILE'];
@@ -94,8 +103,9 @@ const config = {
   kycArmorWidth: rawArmorWidth !== undefined && rawArmorWidth !== '' ? Number(rawArmorWidth) : 76,
   defaultEnv,
   // override environment per-request HANYA di non-production
-  allowEnvOverride: !isProd && env.ALLOW_ENV_OVERRIDE === 'true',
-  enableTestUi: env.ENABLE_TEST_UI ? env.ENABLE_TEST_UI === 'true' : !isProd,
+  allowEnvOverride: !isProd && booleanSetting('ALLOW_ENV_OVERRIDE', false),
+  enableTestUi: booleanSetting('ENABLE_TEST_UI', !isProd),
+  enableSsrme: booleanSetting('ENABLE_SSRME', true),
   environments,
   db: {
     host: (env.DB_HOST || '').trim(),
@@ -108,6 +118,8 @@ const config = {
     secret: (env.SATU_SEHAT_SSO_SECRET || '').trim(),
     sessionSecret: (env.SESSION_SECRET || '').trim(),
     redisUrl: (env.REDIS_URL || '').trim(),
+    logoutReturnUrl: (env.SSO_LOGOUT_RETURN_URL || 'http://sobat.rs/rsig/billing').trim(),
+    logoutFallbackUrl: (env.SSO_LOGOUT_FALLBACK_URL || 'http://192.168.0.150/rsig/billing').trim(),
   },
 };
 
@@ -121,6 +133,15 @@ function isConfigured(e) {
 
 function validate() {
   const errors = [];
+  if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) {
+    errors.push('PORT harus berupa angka antara 1 sampai 65535');
+  }
+  if (!Number.isFinite(config.timeoutMs) || config.timeoutMs < 1000 || config.timeoutMs > 120000) {
+    errors.push('SS_TIMEOUT_MS harus antara 1000 sampai 120000 milidetik');
+  }
+  if (!Number.isInteger(config.kycArmorWidth) || (config.kycArmorWidth !== 0 && config.kycArmorWidth < 20)) {
+    errors.push('KYC_ARMOR_LINE_WIDTH harus 0 atau angka baris minimal 20');
+  }
   if (!ENDPOINTS[defaultEnv]) errors.push(`SATUSEHAT_ENV harus 'sandbox' atau 'production' (nilai: ${defaultEnv})`);
   else if (!isConfigured(environments[defaultEnv])) {
     errors.push(`Credential environment '${defaultEnv}' belum lengkap (CLIENT_ID, CLIENT_SECRET, ORG_ID, ORG_NAME)`);
@@ -146,6 +167,19 @@ function validate() {
     if (!config.sso.redisUrl) errors.push('REDIS_URL wajib diisi saat SSO SATUSEHAT diaktifkan');
     if (config.sso.sessionSecret.length < 32) errors.push('SESSION_SECRET minimal 32 karakter saat SSO SATUSEHAT diaktifkan');
     if (config.sso.secret === config.sso.sessionSecret) errors.push('SESSION_SECRET harus berbeda dari SATU_SEHAT_SSO_SECRET');
+  }
+  for (const [name, value] of [
+    ['SSO_LOGOUT_RETURN_URL', config.sso.logoutReturnUrl],
+    ['SSO_LOGOUT_FALLBACK_URL', config.sso.logoutFallbackUrl],
+  ]) {
+    try {
+      const returnUrl = new URL(value);
+      if (!['http:', 'https:'].includes(returnUrl.protocol) || returnUrl.username || returnUrl.password) {
+        errors.push(`${name} harus berupa URL HTTP/HTTPS tanpa username/password`);
+      }
+    } catch (_) {
+      errors.push(`${name} harus berupa URL HTTP/HTTPS yang valid`);
+    }
   }
   return errors;
 }

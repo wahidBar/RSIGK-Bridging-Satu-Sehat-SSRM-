@@ -1,5 +1,7 @@
 'use strict';
 const path = require('path');
+const http = require('node:http');
+const https = require('node:https');
 const express = require('express');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
@@ -7,6 +9,24 @@ const session = require('express-session');
 const jwt = require('jsonwebtoken');
 const { config } = require('./config');
 const logger = require('./logger');
+
+function probeReturnUrl(target) {
+  const url = new URL(target);
+  url.pathname = url.pathname.replace(/\/[^/]*$/, '/');
+  url.search = '';
+  url.hash = '';
+  const client = url.protocol === 'https:' ? https : http;
+
+  return new Promise((resolve) => {
+    const request = client.request(url, { method: 'HEAD', timeout: 3000 }, (response) => {
+      response.resume();
+      resolve({ reachable: response.statusCode < 500, status: response.statusCode });
+    });
+    request.on('timeout', () => request.destroy(new Error('Probe timeout')));
+    request.on('error', (error) => resolve({ reachable: false, error: error.message }));
+    request.end();
+  });
+}
 
 function createApp({ redisClient, sessionStore } = {}) {
   const app = express();
@@ -21,6 +41,9 @@ function createApp({ redisClient, sessionStore } = {}) {
         'frame-src': ["'self'", 'https://*.kemkes.go.id'],
         'script-src': ["'self'"],
         'img-src': ["'self'", 'data:'],
+        'object-src': ["'none'"],
+        'base-uri': ["'self'"],
+        'frame-ancestors': ["'none'"],
       },
     },
     hsts: config.isProd ? { maxAge: 31536000, includeSubDomains: true } : false,
@@ -37,22 +60,33 @@ function createApp({ redisClient, sessionStore } = {}) {
       store: sessionStore,
       resave: false,
       saveUninitialized: false,
+      rolling: true,
       cookie: {
         httpOnly: true,
         secure: config.isProd,
         sameSite: 'lax',
-        maxAge: 8 * 60 * 60 * 1000,
+        maxAge: 30 * 60 * 1000,
       },
     }));
   }
 
   const requireSsoSession = (req, res, next) => {
     if (!ssoReady) return res.sendStatus(503);
-    if (!req.session.user) return res.sendStatus(401);
+    if (!req.session.user) {
+      if (req.accepts('html') && req.method === 'GET' && req.path === '/') {
+        return res.redirect(303, '/auth/logout');
+      }
+      res.set('Location', '/auth/logout');
+      return res.status(401).json({
+        success: false,
+        code: 401,
+        message: 'Sesi SSO berakhir atau belum login',
+      });
+    }
     next();
   };
 
-  const limiter = rateLimit({
+  const createLimiter = () => rateLimit({
     windowMs: 60 * 1000,
     limit: 240,
     standardHeaders: true,
@@ -63,7 +97,9 @@ function createApp({ redisClient, sessionStore } = {}) {
       message: 'Terlalu banyak request, coba lagi dalam 1 menit',
     }),
   });
-  app.use('/api', limiter);
+  const apiLimiter = createLimiter();
+  const uiApiLimiter = createLimiter();
+  app.use('/api', apiLimiter);
 
   // Health check (tanpa auth)
   app.get('/health', (_req, res) => res.json({
@@ -116,6 +152,39 @@ function createApp({ redisClient, sessionStore } = {}) {
     });
   });
 
+  app.get('/auth/logout', (req, res, next) => {
+    if (!ssoReady) return res.sendStatus(503);
+    res.set('Cache-Control', 'no-store');
+    const finishLogout = async () => {
+      res.clearCookie('satu_sehat.sid', {
+        httpOnly: true,
+        secure: config.isProd,
+        sameSite: 'lax',
+        path: '/',
+      });
+      const primary = await probeReturnUrl(config.sso.logoutReturnUrl);
+      const destination = primary.reachable
+        ? config.sso.logoutReturnUrl
+        : config.sso.logoutFallbackUrl;
+      if (!primary.reachable) {
+        logger.warn('logout_primary_unreachable', {
+          status: primary.status,
+          message: primary.error,
+        });
+      }
+      res.redirect(303, destination);
+    };
+
+    if (!req.session || !req.session.user) {
+      finishLogout().catch(next);
+      return;
+    }
+    req.session.destroy((err) => {
+      if (err) return next(err);
+      finishLogout().catch(next);
+    });
+  });
+
   const ssrmeRouter = require('./routes/ssrme');
   const kycRouter = require('./routes/kyc');
   const patientsRouter = require('./routes/patients');
@@ -131,14 +200,26 @@ function createApp({ redisClient, sessionStore } = {}) {
       req.headers['x-api-key'] = config.apiKey;
       next();
     };
-    app.use('/ui-api', limiter, requireSsoSession, injectServerApiKey);
+    app.use('/ui-api', uiApiLimiter, requireSsoSession, injectServerApiKey);
+    app.get('/ui-api/config', (_req, res) => {
+      res.set('Cache-Control', 'no-store');
+      res.json({
+        success: true,
+        ssrme_enabled: config.enableSsrme,
+        env: config.defaultEnv,
+        allow_env_override: config.allowEnvOverride,
+      });
+    });
     app.use('/ui-api/ssrme', ssrmeRouter);
     app.use('/ui-api/kyc', kycRouter);
     app.use('/ui-api/patients', patientsRouter);
 
     app.use(requireSsoSession, express.static(path.join(__dirname, '..', 'public'), {
-      maxAge: '5m',
+      maxAge: 0,
       etag: true,
+      setHeaders(res) {
+        res.set('Cache-Control', 'no-store');
+      },
     }));
   }
 

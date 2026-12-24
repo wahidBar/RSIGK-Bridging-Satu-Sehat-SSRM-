@@ -205,6 +205,12 @@ select {
   flex-wrap: wrap;
 }
 
+.env-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .status-pills {
   display: flex;
   align-items: center;
@@ -237,6 +243,7 @@ select {
   border-color: var(--ok-border);
   color: var(--ok);
 }
+
 .status-pill.ok .dot { background: #10b981; }
 
 .status-pill.err {
@@ -244,13 +251,8 @@ select {
   border-color: var(--err-border);
   color: var(--err);
 }
-.status-pill.err .dot { background: #ef4444; }
 
-.env-control {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
+.status-pill.err .dot { background: #ef4444; }
 
 .env-control select {
   width: auto;

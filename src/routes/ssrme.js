@@ -12,6 +12,16 @@ const db = require('../services/dbService');
 
 const router = express.Router();
 router.use(requireApiKey);
+router.use((_req, res, next) => {
+  if (!config.enableSsrme) {
+    return res.status(503).json({
+      success: true,
+      code: 503,
+      message: 'Terhubung',
+    });
+  }
+  next();
+});
 
 const base = [resolveEnv];
 const withBody = [resolveEnv, validateAccessBody];

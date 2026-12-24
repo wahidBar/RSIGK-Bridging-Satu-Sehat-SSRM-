@@ -1,5 +1,6 @@
 'use strict';
 const express = require('express');
+const { config } = require('../config');
 const { requireApiKey, resolveEnv } = require('../middleware/auth');
 const db = require('../services/dbService');
 const kycStatusStore = require('../services/kycStatusStore');
@@ -26,6 +27,13 @@ router.get('/doctors', async (_req, res, next) => {
 });
 
 router.get('/ssrme', async (req, res, next) => {
+  if (!config.enableSsrme) {
+    return res.status(503).json({
+      success: true,
+      code: 503,
+      message: 'Terhubung',
+    });
+  }
   try {
     const data = await db.listSsrmeVisits({
       q: str(req.query.q),
@@ -57,6 +65,13 @@ router.get('/kyc', async (req, res, next) => {
 router.post('/sync-ihs', resolveEnv, async (req, res, next) => {
   try {
     const niks = Array.isArray(req.body && req.body.niks) ? req.body.niks : [];
+    if (niks.length > 100) {
+      return res.status(400).json({
+        success: false,
+        code: 400,
+        message: 'Maksimal 100 NIK per permintaan sinkronisasi',
+      });
+    }
     const results = await fhir.lookupPatientsBatch(req.ssEnv, niks);
     res.json({ success: true, env: req.ssEnv, data: results });
   } catch (e) { next(e); }

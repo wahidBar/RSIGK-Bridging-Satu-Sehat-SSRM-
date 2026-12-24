@@ -4,6 +4,7 @@ const $ = (id) => document.getElementById(id);
 
 const state = {
   tab: 'ssrme',
+  ssrmeEnabled: false,
   env: '',
   allowEnvOverride: true,
   frameToken: '',
@@ -45,7 +46,7 @@ function loading(show, text = 'Memproses...') {
 function uiHeaders(withJson = true) {
   const h = {};
   if (withJson) h['Content-Type'] = 'application/json';
-  if (state.allowEnvOverride && $('env').value) h['X-SS-Env'] = $('env').value;
+  if (state.allowEnvOverride && state.env) h['X-SS-Env'] = state.env;
   return h;
 }
 
@@ -54,10 +55,26 @@ async function apiFetch(url, opts = {}, btn = null, loadingText = '') {
   if (loadingText) loading(true, loadingText);
   try {
     const res = await fetch(url, opts);
-    const data = await res.json().catch(() => ({
-      success: false,
-      message: `Respons bukan JSON (HTTP ${res.status})`,
-    }));
+    if (res.status === 401 && url.startsWith('/ui-api/')) {
+      window.location.replace('/auth/logout');
+      return { success: false, code: 401, message: 'Sesi berakhir, kembali ke SIMRS' };
+    }
+    const contentType = res.headers.get('content-type') || '';
+    let data;
+    if (contentType.includes('application/json')) {
+      data = await res.json().catch(() => null);
+    } else {
+      data = null;
+    }
+    if (!data) {
+      data = {
+        success: false,
+        code: res.status,
+        message: res.status === 401
+          ? 'Sesi berakhir, silakan login kembali'
+          : `Respons bukan JSON (HTTP ${res.status})`,
+      };
+    }
     return data;
   } catch (e) {
     return { success: false, message: 'Gagal terhubung: ' + e.message };
@@ -126,10 +143,11 @@ document.querySelectorAll('[data-close]').forEach((btn) => {
 
 /* ===== Tabs ===== */
 function switchTab(tabName) {
-  state.tab = tabName === 'kyc' ? 'kyc' : 'ssrme';
+  state.tab = tabName === 'ssrme' && state.ssrmeEnabled ? 'ssrme' : 'kyc';
+  $('tabBtnSsrme').hidden = !state.ssrmeEnabled;
   $('tabBtnSsrme').classList.toggle('active', state.tab === 'ssrme');
   $('tabBtnKyc').classList.toggle('active', state.tab === 'kyc');
-  $('panelSsrme').hidden = state.tab !== 'ssrme';
+  $('panelSsrme').hidden = !state.ssrmeEnabled || state.tab !== 'ssrme';
   $('panelKyc').hidden = state.tab !== 'kyc';
   if (state.tab === 'kyc' && pendingKycSyncRows) {
     const rowsToSync = pendingKycSyncRows;
@@ -154,39 +172,25 @@ function setPill(id, ok, text) {
   el.innerHTML = `<span class="dot"></span> ${esc(text)}`;
 }
 
-async function checkConnections(btn = null) {
+async function checkConnections() {
   const [ss, db] = await Promise.all([
-    apiFetch('/ui-api/ssrme/ping', { headers: uiHeaders(false) }, btn, btn ? 'Mengecek koneksi...' : ''),
+    apiFetch('/ui-api/ssrme/ping', { headers: uiHeaders(false) }),
     apiFetch('/ui-api/patients/status', { headers: uiHeaders(false) }),
   ]);
 
   if (ss.success) {
-    setPill('ssStatusPill', true, `SATUSEHAT: ${ss.env} OK`);
+    setPill('ssStatusPill', true, 'SATUSEHAT: Terhubung');
   } else {
     setPill('ssStatusPill', false, `SATUSEHAT: ${ss.message || 'Gagal'}`);
   }
 
   if (db.success && db.data && db.data.ok) {
-    // setPill('dbStatusPill', true, `DB: ${db.data.host} OK`);
-    setPill('dbStatusPill', true, `DB: SIMRS OK`);
+    setPill('dbStatusPill', true, 'DB: SIMRS Terhubung');
   } else {
     const msg = (db.data && db.data.message) || db.message || 'Terputus';
     setPill('dbStatusPill', false, `DB: ${msg}`);
   }
 }
-
-$('btnPing').addEventListener('click', () => checkConnections($('btnPing')));
-
-$('env').addEventListener('change', () => {
-  state.frameToken = '';
-  $('kycSessionStatus').hidden = true;
-  $('kycLinkBox').hidden = true;
-  $('kycOpenLink').href = '#';
-  $('kycUrlText').textContent = '';
-  syncEnvUi($('env').value);
-  checkConnections();
-  if (state.tab === 'kyc') loadKycPatients(state.kycPage);
-});
 
 /* ===== SSRME Module ===== */
 $('emergency').addEventListener('change', (e) => {
@@ -649,12 +653,24 @@ async function autoSyncIhsForMissingRows(rows) {
   const missing = rows.filter((r) => !r.has_ihs && /^\d{16}$/.test(r.nik || '')).map((r) => r.nik);
   if (!missing.length) return;
 
+  const missingNiks = new Set(missing);
+  const showLookupError = (message) => {
+    document.querySelectorAll('#kycTableBody tr').forEach((tr) => {
+      if (!missingNiks.has(tr.dataset.nik)) return;
+      const slot = tr.querySelector('.ihs-slot');
+      if (slot) slot.innerHTML = `<span class="tag tag-warn" title="${esc(message)}">FHIR gagal dicek</span>`;
+    });
+  };
+
   const res = await apiFetch('/ui-api/patients/sync-ihs', {
     method: 'POST',
     headers: uiHeaders(),
     body: JSON.stringify({ niks: missing }),
   });
-  if (!res.success || !Array.isArray(res.data)) return;
+  if (!res.success || !Array.isArray(res.data)) {
+    showLookupError(res.message || 'Permintaan pengecekan FHIR gagal');
+    return;
+  }
 
   const byNik = new Map(res.data.map((x) => [x.nik, x]));
   document.querySelectorAll('#kycTableBody tr').forEach((tr) => {
@@ -662,7 +678,11 @@ async function autoSyncIhsForMissingRows(rows) {
     const hit = byNik.get(nik);
     const slot = tr.querySelector('.ihs-slot');
     const statusSlot = tr.querySelector('.kyc-status-slot');
-    if (!slot || !hit) return;
+    if (!slot || !missingNiks.has(nik)) return;
+    if (!hit) {
+      slot.innerHTML = '<span class="tag tag-warn">FHIR gagal dicek</span>';
+      return;
+    }
     if (hit.found && hit.ihs_id) {
       tr.dataset.ihsId = hit.ihs_id;
       slot.innerHTML = `<span class="tag tag-teal mono">${esc(hit.ihs_id)}</span> <span class="tag tag-ok">Live FHIR</span>`;
@@ -674,6 +694,9 @@ async function autoSyncIhsForMissingRows(rows) {
         state.kycSelectedRow.has_ihs = true;
         renderKycConfirmBox(state.kycSelectedRow);
       }
+    } else if (hit.error || hit.status) {
+      const error = hit.error || `SATUSEHAT FHIR mengembalikan HTTP ${hit.status}`;
+      slot.innerHTML = `<span class="tag tag-warn" title="${esc(error)}">FHIR gagal dicek</span>`;
     } else {
       slot.innerHTML = '<span class="tag tag-muted">Belum Ada IHS</span>';
     }
@@ -727,7 +750,9 @@ async function loadKycPatients(page = 1) {
 
       const ihsHtml = row.has_ihs
         ? `<span class="tag tag-teal mono">${esc(row.ihs_id)}</span>`
-        : '<span class="tag tag-checking">Mengecek FHIR...</span>';
+        : /^\d{16}$/.test(row.nik || '')
+          ? '<span class="tag tag-checking">Mengecek FHIR...</span>'
+          : '<span class="tag tag-muted">NIK tidak valid</span>';
 
       const statusHtml = row.kyc_validated
         ? `<span class="tag tag-ok">&#10003; Terverifikasi KYC</span><div class="cell-sub">${esc(sourceLabel(row.kyc_source))}${row.kyc_validated_at ? ' &middot; ' + esc(fmtDate(row.kyc_validated_at)) : ''}</div>`
@@ -1006,7 +1031,6 @@ async function init() {
   } catch (_) { /* ignore */ }
 
   const qp = new URLSearchParams(window.location.search);
-  if (qp.get('tab')) switchTab(qp.get('tab'));
   if (qp.get('patient_id')) $('patient_id').value = qp.get('patient_id');
   if (qp.get('patient_name')) $('patient_name').value = qp.get('patient_name');
   if (qp.get('practitioner_id')) $('practitioner_id').value = qp.get('practitioner_id');
@@ -1022,24 +1046,23 @@ async function init() {
     $('kycSearch').value = qp.get('q');
   }
 
-  const cfg = await apiFetch('/ui-api/ssrme/config');
+  const cfg = await apiFetch('/ui-api/config');
+  state.ssrmeEnabled = Boolean(cfg.success && cfg.ssrme_enabled);
+  $('tabBtnSsrme').hidden = !state.ssrmeEnabled;
   if (cfg.success) {
     state.env = cfg.env;
     state.allowEnvOverride = Boolean(cfg.allow_env_override);
-    const envParam = qp.get('env');
-    const chosen = envParam && state.allowEnvOverride ? envParam : cfg.env;
-    $('env').value = chosen;
-    if (!$('env').value) $('env').value = 'production';
-    $('env').disabled = !state.allowEnvOverride || $('env').options.length <= 1;
   }
-  syncEnvUi($('env').value || 'production');
+  switchTab(qp.get('tab') || (state.ssrmeEnabled ? 'ssrme' : 'kyc'));
+  syncEnvUi(state.env || 'production');
 
-  await Promise.all([
+  const tasks = [
     checkConnections(),
-    loadSsrmePatients(1),
     loadKycPatients(1),
     loadDoctorsQuickPick(),
-  ]);
+  ];
+  if (state.ssrmeEnabled) tasks.push(loadSsrmePatients(1));
+  await Promise.all(tasks);
 }
 
 init();

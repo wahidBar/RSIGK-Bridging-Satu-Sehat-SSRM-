@@ -76,6 +76,10 @@ curl -X POST localhost:3000/api/kyc/challenge-code -H "X-API-Key: $APP_API_KEY" 
   -d '{"nik":"3201xxxxxxxxxxxx","name":"Budi Santoso","frame_token":"<data.token>"}'
 ```
 
+### Menonaktifkan sementara modul SSRME
+
+Set `ENABLE_SSRME=false` lalu restart server untuk menyembunyikan tab SSRME dan menolak endpoint `/api/ssrme/*`, `/api/patients/ssrme`, serta endpoint SSRME internal UI. Modul KYC dan endpoint pasien lainnya tetap aktif. Untuk mengaktifkannya kembali, hapus variabel tersebut atau set `ENABLE_SSRME=true`, lalu restart server. Nilai default-nya `true`.
+
 ### Enkripsi KYC (`generate-url` & `challenge-code`)
 SATUSEHAT menolak JSON polos pada `generate-url` (`"missing begin tag"`) maupun `challenge-code` (`"Failed to decrypt message"`). Aplikasi ini mengenkripsi kedua endpoint otomatis:
 - AES-256-GCM (IV 12 byte), kunci AES dibungkus **RSA-OAEP SHA-256** dengan public key SATUSEHAT
@@ -105,14 +109,21 @@ Folder: `0. Autentikasi` - `1. KYC langsung ke SATUSEHAT` (token otomatis via pr
 Urutan uji: Generate URL (form validasi/iframe + token sesi) lalu Challenge Code (kode muncul di SATUSEHAT Mobile).
 
 ## Keamanan
-- API key (timing-safe), helmet, rate limit, body limit.
+- API key (timing-safe), helmet, rate limit terpisah untuk integrasi `/api` dan UI `/ui-api`, body limit. Traffic API SIMRS tidak menghabiskan batas request UI atau endpoint logout.
 - `shlinkUrl`/`verificationUrl` diperlakukan sensitif: `Cache-Control: no-store`, tidak di-log/audit.
 - Audit trail lokal `logs/audit.jsonl` (siapa, pasien, dokter, env, emergency + alasan, request_id).
 - Pasang di belakang HTTPS (reverse proxy) — wajib sesuai juknis. Batasi akses jaringan ke aplikasi ini hanya dari server SIMRS.
+- Jangan letakkan repository di bawah document root web server tanpa aturan `deny`; akses langsung ke `public/` akan melewati middleware SSO Express.
 - Test UI (`/`) otomatis mati di production.
 
 ### Login SSO untuk UI
-UI dan endpoint internal `/ui-api/*` hanya dapat diakses setelah login SSO. `POST /auth/sso` menerima form-urlencoded `sso_token` dari PHP, memverifikasi JWT HS256 (issuer `billing2`, audience `satu-sehat`, usia maksimal 60 detik), lalu membuat session baru. `jti` disimpan sekali pakai di Redis selama 120 detik. Session dan pencatatan `jti` menggunakan Redis; tidak ada fallback ke MemoryStore.
+UI dan endpoint internal `/ui-api/*` hanya dapat diakses setelah login SSO. `POST /auth/sso` menerima form-urlencoded `sso_token` dari PHP, memverifikasi JWT HS256 (issuer `billing2`, audience `satu-sehat`, usia maksimal 60 detik), lalu membuat session baru. `jti` disimpan sekali pakai di Redis selama 120 detik. Session dan pencatatan `jti` menggunakan Redis; tidak ada fallback ke MemoryStore. Session berakhir setelah 30 menit tanpa aktivitas.
+
+Untuk logout berantai, arahkan browser dari SIMRS ke `https://<host-satu-sehat>/auth/logout`. Route ini menghapus session Satu Sehat dan cookie, lalu memeriksa koneksi ke `SSO_LOGOUT_RETURN_URL`. Jika host utama tidak bisa dijangkau atau timeout, browser otomatis dialihkan ke `SSO_LOGOUT_FALLBACK_URL`. URL ditentukan di konfigurasi server, bukan dari parameter request:
+```bash
+SSO_LOGOUT_RETURN_URL=http://sobat.rs/rsig/billing/logout_proc.php
+SSO_LOGOUT_FALLBACK_URL=http://192.168.0.150/rsig/billing/logout_proc.php
+```
 
 Atur environment variable di Express:
 ```bash
